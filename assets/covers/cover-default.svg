@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="240" viewBox="0 0 400 240" fill="none">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="240" gradientUnits="userSpaceOnUse"><stop stop-color="#f3f5ff"/><stop offset="1" stop-color="#e5ebff"/></linearGradient></defs>
+  <rect width="400" height="240" fill="url(#bg)"/>
+  <circle cx="340" cy="52" r="86" fill="#cdd6f7" opacity="0.55"/>
+  <g fill="#7385e0" opacity="0.4">
+    <circle cx="30" cy="30" r="2.4"/><circle cx="46" cy="30" r="2.4"/><circle cx="62" cy="30" r="2.4"/><circle cx="78" cy="30" r="2.4"/>
+    <circle cx="30" cy="46" r="2.4"/><circle cx="46" cy="46" r="2.4"/><circle cx="62" cy="46" r="2.4"/><circle cx="78" cy="46" r="2.4"/>
+    <circle cx="30" cy="62" r="2.4"/><circle cx="46" cy="62" r="2.4"/><circle cx="62" cy="62" r="2.4"/><circle cx="78" cy="62" r="2.4"/>
+  </g>
+  <text x="246" y="172" font-family="'PingFang SC','Microsoft YaHei',serif" font-size="132" font-weight="700" fill="#7385e0" opacity="0.4">课</text>
+  <path d="M0 188 C 70 168 150 206 250 186 C 322 172 368 196 400 186 L 400 240 L 0 240 Z" fill="#c8d2f6" opacity="0.6"/>
+  <path d="M0 208 C 80 190 170 220 276 202 C 338 192 378 206 400 200 L 400 240 L 0 240 Z" fill="#a3b2ef" opacity="0.6"/>
+</svg>

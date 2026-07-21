@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>报课·查看 卡片预览</title>
+<link rel="stylesheet" href="css/design-tokens.css">
+<link rel="stylesheet" href="css/ai-observe.css">
+<style>
+  body { margin: 0; background: var(--page-bg); font-family: var(--font-sans); padding: 32px; }
+  .wrap { max-width: 840px; margin: 0 auto; }
+  h1 { font-size: 16px; color: var(--ink-2); margin: 0 0 16px; }
+  .aio-cgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(256px, 1fr)); gap: 16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>报课 · 查看 — 卡片重新设计预览（封面=默认封面.png）</h1>
+  <div class="aio-cgrid" id="grid"></div>
+</div>
+<script>
+function icon(name, s){
+  var P = {
+    play:'<circle cx="12" cy="12" r="9"/><path d="M10 9l5 3-5 3z" fill="currentColor"/>',
+    clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    rubric:'<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12l2 2 4-4"/>',
+    star:'<path d="M12 3l2.9 6 6.1.9-4.5 4.3 1 6.1-5.5-2.9L6.5 20l1-6.1L3 9.9 9.1 9z"/>',
+    chart:'<path d="M3 3v18h18"/><path d="M7 14l3-3 3 3 5-6"/>'
+  }[name];
+  return '<svg class="aio-ic" width="'+s+'" height="'+s+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+P+'</svg>';
+}
+var kebab = '<div class="aio-kebab"><button class="aio-kebab-btn" aria-label="更多操作"><svg class="aio-ic" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg></button></div>';
+
+function coverThumb(subject){
+  return '<div class="aio-cover" style="background:linear-gradient(135deg,#f2796b,#c0271b)">' +
+    '<img class="aio-cover-img" src="assets/covers/默认封面.png" alt="'+subject+'" loading="lazy">' +
+    '<span class="aio-cover-play">'+icon('play',22)+'</span>' +
+    '<span class="aio-cover-tag">'+subject+'</span>' +
+  '</div>';
+}
+
+function card(c){
+  var coverState = c.draft
+    ? '<span class="aio-rcard-cstate"><span class="aio-badge aio-badge-warn">草稿</span></span>'
+    : (c.ai==='done' ? '<span class="aio-rcard-cstate"><span class="aio-badge aio-badge-ok">已完成</span></span>'
+      : c.ai==='analyzing' ? '<span class="aio-rcard-cstate"><span class="aio-badge aio-badge-run"><span class="aio-dotpulse"></span>分析中</span></span>'
+      : '<span class="aio-rcard-cstate"><span class="aio-badge aio-badge-mute">--</span></span>');
+  var progDone = (c.total>0 && c.done>=c.total);
+  var chips = '<span class="aio-rcard-chip'+(progDone?' is-done':'')+'">'+icon('rubric',13)+'评课 '+c.done+'/'+c.total+'</span>' +
+    (c.score!=null ? '<span class="aio-rcard-chip is-score">'+icon('star',13)+c.score+' 分</span>' : '');
+  var btns = '<button class="aio-btn-ghost aio-btn-sm">报告对比</button>' +
+    '<button class="aio-btn-ghost aio-btn-sm">教学反思</button>' +
+    (c.ai==='done' ? '<button class="aio-btn-primary aio-btn-sm">'+icon('chart',14)+'AI报告</button>' : '<button class="aio-btn-ghost aio-btn-sm" disabled>AI报告</button>');
+  return '<article class="aio-ccard aio-rcard">' +
+    '<div class="aio-ccard-click aio-rcard-cover">'+coverThumb(c.subject)+coverState+'</div>' +
+    '<div class="aio-rcard-kebab">'+kebab+'</div>' +
+    '<div class="aio-rcard-body">' +
+      '<h4 class="aio-rcard-title">'+c.name+'</h4>' +
+      '<div class="aio-rcard-meta">'+c.stage+' · '+c.grade+' · '+c.subject+'</div>' +
+      '<div class="aio-rcard-time">'+icon('clock',13)+'<span>'+c.time+'</span></div>' +
+      '<div class="aio-rcard-stats">'+chips+'</div>' +
+    '</div>' +
+    '<div class="aio-rcard-foot">'+btns+'</div>' +
+  '</article>';
+}
+
+var data = [
+  { name:'《草原》第一课时', stage:'小学', grade:'六年级', subject:'语文', time:'2026-06-12 09:00', done:2, total:2, score:90, ai:'done' },
+  { name:'《比的认识》', stage:'小学', grade:'六年级', subject:'数学', time:'2026-06-13 10:00', done:1, total:2, score:86, ai:'done' },
+  { name:'Unit 5 My clothes', stage:'小学', grade:'四年级', subject:'英语', time:'2026-06-14 14:00', done:0, total:2, score:null, ai:'analyzing' },
+  { name:'《圆的面积》练习课', stage:'小学', grade:'六年级', subject:'数学', time:'2026-06-22 10:00', done:0, total:2, score:null, ai:'draft', draft:true }
+];
+document.getElementById('grid').innerHTML = data.map(card).join('');
+</script>
+</body>
+</html>

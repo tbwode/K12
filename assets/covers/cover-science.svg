@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="240" viewBox="0 0 400 240" fill="none">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="240" gradientUnits="userSpaceOnUse"><stop stop-color="#f2fbf2"/><stop offset="1" stop-color="#e1f5e2"/></linearGradient></defs>
+  <rect width="400" height="240" fill="url(#bg)"/>
+  <circle cx="340" cy="52" r="86" fill="#c4e9c7" opacity="0.5"/>
+  <g fill="#4fb95f" opacity="0.4">
+    <circle cx="30" cy="30" r="2.4"/><circle cx="46" cy="30" r="2.4"/><circle cx="62" cy="30" r="2.4"/><circle cx="78" cy="30" r="2.4"/>
+    <circle cx="30" cy="46" r="2.4"/><circle cx="46" cy="46" r="2.4"/><circle cx="62" cy="46" r="2.4"/><circle cx="78" cy="46" r="2.4"/>
+    <circle cx="30" cy="62" r="2.4"/><circle cx="46" cy="62" r="2.4"/><circle cx="62" cy="62" r="2.4"/><circle cx="78" cy="62" r="2.4"/>
+  </g>
+  <text x="246" y="172" font-family="'PingFang SC','Microsoft YaHei',serif" font-size="132" font-weight="700" fill="#4fb95f" opacity="0.4">科</text>
+  <path d="M0 188 C 70 168 150 206 250 186 C 322 172 368 196 400 186 L 400 240 L 0 240 Z" fill="#bfe7c2" opacity="0.6"/>
+  <path d="M0 208 C 80 190 170 220 276 202 C 338 192 378 206 400 200 L 400 240 L 0 240 Z" fill="#8fd596" opacity="0.6"/>
+</svg>

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280">
+<title>课程详情页面预览</title>
+<link rel="stylesheet" href="css/design-tokens.css">
+<link rel="stylesheet" href="css/ai-observe.css">
+<style>
+  body { margin: 0; background: var(--page-bg); font-family: var(--font-sans); }
+  #aio-views { max-width: 1200px; margin: 0 auto; padding: 24px; }
+</style>
+</head>
+<body>
+<div id="page-ai-observe">
+  <div id="aio-views"></div>
+  <div id="aio-modal-root"></div>
+  <div id="aio-toast" class="aio-toast" aria-live="polite"></div>
+</div>
+<script src="js/ai-observe.js"></script>
+<script src="js/ai-observe-charts.js"></script>
+<script>
+  // C1 = 《草原》第一课时（done 2/2，有老师评价）；C3 = 无老师评价（done 0）→ 测试「如果有」空态
+  var id = location.hash.indexOf('empty') >= 0 ? 'C3' : 'C1';
+  if (AIO.initAIObserve) AIO.initAIObserve();   // 绑定真实点击事件（大 Tab 可切换）
+  AIO.detailTab = location.hash.indexOf('eval') >= 0 ? 'eval' : 'ana';
+  AIO.go('aio-ai-analysis', { id: id });
+</script>
+</body>
+</html>

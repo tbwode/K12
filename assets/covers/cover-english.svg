@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="240" viewBox="0 0 400 240" fill="none">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="240" gradientUnits="userSpaceOnUse"><stop stop-color="#f1fbf8"/><stop offset="1" stop-color="#ddf4ed"/></linearGradient></defs>
+  <rect width="400" height="240" fill="url(#bg)"/>
+  <circle cx="340" cy="52" r="86" fill="#bce9da" opacity="0.5"/>
+  <g fill="#36b694" opacity="0.4">
+    <circle cx="30" cy="30" r="2.4"/><circle cx="46" cy="30" r="2.4"/><circle cx="62" cy="30" r="2.4"/><circle cx="78" cy="30" r="2.4"/>
+    <circle cx="30" cy="46" r="2.4"/><circle cx="46" cy="46" r="2.4"/><circle cx="62" cy="46" r="2.4"/><circle cx="78" cy="46" r="2.4"/>
+    <circle cx="30" cy="62" r="2.4"/><circle cx="46" cy="62" r="2.4"/><circle cx="62" cy="62" r="2.4"/><circle cx="78" cy="62" r="2.4"/>
+  </g>
+  <text x="250" y="170" font-family="Georgia, 'Times New Roman', serif" font-size="120" font-weight="700" fill="#36b694" opacity="0.4">A</text>
+  <path d="M0 188 C 70 168 150 206 250 186 C 322 172 368 196 400 186 L 400 240 L 0 240 Z" fill="#b3e6d6" opacity="0.6"/>
+  <path d="M0 208 C 80 190 170 220 276 202 C 338 192 378 206 400 200 L 400 240 L 0 240 Z" fill="#84d6bd" opacity="0.6"/>
+</svg>
