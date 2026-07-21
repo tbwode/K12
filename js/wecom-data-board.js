@@ -625,25 +625,29 @@
   function setupAutoScroll(containerId) {
     const el = document.getElementById(containerId);
     if (!el) return;
-    if (autoScrollState[containerId]?.rafId) cancelAnimationFrame(autoScrollState[containerId].rafId);
+    // 清除旧定时器
+    if (autoScrollState[containerId]?.timer) clearInterval(autoScrollState[containerId].timer);
+    // 首次绑定事件
     if (!autoScrollState[containerId]) {
-      const st = { paused: false, resumeTimer: null, rafId: null };
+      const st = { paused: false, timer: null };
       autoScrollState[containerId] = st;
-      el.addEventListener('mouseenter', () => { st.paused = true; clearTimeout(st.resumeTimer); });
-      el.addEventListener('mouseleave', () => { st.resumeTimer = setTimeout(() => { st.paused = false; }, 2000); });
-      el.addEventListener('touchstart', () => { st.paused = true; clearTimeout(st.resumeTimer); }, { passive: true });
-      el.addEventListener('touchend', () => { st.resumeTimer = setTimeout(() => { st.paused = false; }, 2000); });
+      el.addEventListener('mouseenter', () => { st.paused = true; });
+      el.addEventListener('mouseleave', () => { st.paused = false; });
+      el.addEventListener('touchstart', () => { st.paused = true; }, { passive: true });
+      el.addEventListener('touchend', () => { st.paused = false; });
+      el.addEventListener('wheel', () => { st.paused = true; clearTimeout(st.resumeT); st.resumeT = setTimeout(() => { st.paused = false; }, 2000); });
     }
     const st = autoScrollState[containerId];
     st.paused = false;
-    const loop = () => {
-      if (!st.paused && el.scrollHeight > el.clientHeight) {
-        if (el.scrollHeight - el.scrollTop - el.clientHeight < 1) el.scrollTop = 0;
-        else el.scrollTop += 0.4;
+    st.timer = setInterval(() => {
+      if (st.paused) return;
+      if (el.scrollHeight <= el.clientHeight) return; // 内容不足不滚
+      if (el.scrollHeight - el.scrollTop - el.clientHeight < 2) {
+        el.scrollTop = 0; // 到底回顶
+      } else {
+        el.scrollTop += 1;
       }
-      st.rafId = requestAnimationFrame(loop);
-    };
-    setTimeout(() => { st.rafId = requestAnimationFrame(loop); }, 800);
+    }, 40);
   }
 
   // ============================================================

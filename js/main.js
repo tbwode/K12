@@ -377,8 +377,8 @@ let homeWecomInited = false;
 function switchHomeTab(tab) {
   const home = document.getElementById('page-home');
   if (!home) return;
-  const container = home.querySelector('.max-w-7xl');
-  if (!container) return;
+  const homeContent = document.getElementById('homeContent');
+  const wecom = document.getElementById('data-wecom');
 
   // 切换 tab 按钮态（内联样式确保优先级）
   document.querySelectorAll('.home-tab').forEach(b => {
@@ -394,15 +394,10 @@ function switchHomeTab(tab) {
   });
 
   // 显示/隐藏内容
-  const wecom = document.getElementById('data-wecom');
-  Array.from(container.children).forEach(child => {
-    if (child.id === 'homeTabBar') return;          // tab 栏始终显示
-    if (child.id === 'data-wecom') {
-      child.classList.toggle('hidden', tab !== 'wecom');
-    } else {
-      child.classList.toggle('hidden', tab === 'wecom');
-    }
-  });
+  if (homeContent) homeContent.classList.toggle('hidden', tab === 'wecom');
+  if (wecom) wecom.classList.toggle('hidden', tab !== 'wecom');
+  // 驾驶舱模式：page-home 变 flex 填满高度
+  home.classList.toggle('wecom-active', tab === 'wecom');
 
   // 首次切到驾驶舱时初始化
   if (tab === 'wecom' && !homeWecomInited) {
@@ -414,13 +409,12 @@ function switchHomeTab(tab) {
 }
 
 function initHomeTabs() {
-  // 将 #data-wecom 从 page-data 移到 page-home
+  // 将 #data-wecom 从 page-data 移到 page-home（作为 homeContent 的兄弟）
   const wecom = document.getElementById('data-wecom');
   const home = document.getElementById('page-home');
   if (wecom && home) {
-    const container = home.querySelector('.max-w-7xl');
-    if (container && wecom.parentElement !== container) {
-      container.appendChild(wecom);
+    if (wecom.parentElement !== home) {
+      home.appendChild(wecom);
     }
     wecom.classList.add('hidden'); // 默认隐藏
   }

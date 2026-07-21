@@ -21,7 +21,7 @@
   <link rel="stylesheet" href="css/study-sheet-manage.css">
   <link rel="stylesheet" href="css/resource-square.css">
   <link rel="stylesheet" href="css/ai-observe.css">
-  <link rel="stylesheet" href="css/wecom-data-board.css?v=31">
+  <link rel="stylesheet" href="css/wecom-data-board.css">
   <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/echarts-wordcloud@2/dist/echarts-wordcloud.min.js"></script>
   <script>
@@ -488,14 +488,14 @@
 
       <!-- ==================== 首页 / 工作台 ==================== -->
       <div id="page-home" class="page-section home-bg">
-        <div class="max-w-7xl mx-auto px-6 py-8 relative">
-          <!-- 首页 / 企微数据驾驶舱 tab 切换 -->
-          <div class="flex justify-end mb-4" id="homeTabBar">
-            <div class="flex items-center bg-white rounded-lg p-0.5 shadow-sm border border-gray-200">
-              <button class="home-tab active px-4 py-1.5 text-sm font-medium rounded-md transition-all" data-hometab="home" role="tab" aria-selected="true">首页</button>
-              <button class="home-tab px-4 py-1.5 text-sm font-medium rounded-md transition-all text-gray-600" data-hometab="wecom" role="tab" aria-selected="false">企微数据驾驶舱</button>
-            </div>
+        <!-- 首页 / 企微数据驾驶舱 tab 切换（左上角） -->
+        <div class="flex px-6 pt-4" id="homeTabBar">
+          <div class="flex items-center bg-white rounded-lg p-0.5 shadow-sm border border-gray-200">
+            <button class="home-tab active px-4 py-1.5 text-sm font-medium rounded-md transition-all" data-hometab="home" role="tab" aria-selected="true">首页</button>
+            <button class="home-tab px-4 py-1.5 text-sm font-medium rounded-md transition-all text-gray-600" data-hometab="wecom" role="tab" aria-selected="false">企微数据驾驶舱</button>
           </div>
+        </div>
+        <div class="max-w-7xl mx-auto px-6 py-8 relative" id="homeContent">
           <!-- Chalk AI助手 -->
           <div class="text-center mb-8 relative">
             <!-- 装饰星光 -->
@@ -2989,7 +2989,7 @@
   <script src="js/agent-market.js"></script>
   <script src="js/agent-studio.js"></script>
   <script src="js/data-resource-board.js"></script>
-  <script src="js/wecom-data-board.js?v=10"></script>
+  <script src="js/wecom-data-board.js"></script>
   <script src="js/ai-observe.js"></script>
   <script src="js/ai-observe-admin.js"></script>
   <script src="js/ai-observe-charts.js"></script>
@@ -3178,6 +3178,6 @@
   </div>
 </div>
 
-<script src="js/main.js?v=6"></script>
+<script src="js/main.js"></script>
 </body>
 </html>
