@@ -374,6 +374,80 @@
       const total = MOCK_TEACHER_TOTAL_BY_CAMPUS[campusId] ?? 0;
       return { code: 200, total, rows: [], msg: '操作成功' };
     },
+    // GET /api/ai/user/getUserById — 教师信息（Mock）
+    getUserById(id) {
+      const t = DATASET_TEACHER_LEAVE.find(r => r.teacherId === id)
+        || DATASET_SCHOOL_COURSE.find(r => r.teacherId === id)
+        || DATASET_SCHOOL_TEAM.find(r => r.teacherId === id);
+      if (!t) return single(null);
+      return single({ id: t.teacherId, loginName: (t.teacherName || '').replace('老师', '') + '_login', name: t.teacherName });
+    },
+    // GET /api/ai/basedata/getAllGrade — 年级列表
+    getAllGrade() {
+      const rows = [
+        { gradeCode: 'G1', gradeName: '一年级', stage: 1, enabled: true },
+        { gradeCode: 'G2', gradeName: '二年级', stage: 1, enabled: true },
+        { gradeCode: 'G3', gradeName: '三年级', stage: 1, enabled: true },
+        { gradeCode: 'G4', gradeName: '四年级', stage: 1, enabled: true },
+        { gradeCode: 'G5', gradeName: '五年级', stage: 1, enabled: true },
+        { gradeCode: 'G6', gradeName: '六年级', stage: 1, enabled: true },
+      ];
+      return page(rows);
+    },
+    // GET /api/ai/basedata/getAllPeriod — 节次列表
+    getAllPeriod() {
+      const rows = [
+        { id: 1, periodName: '第一节', periodType: '上午', periodOrder: 1, startTime: '08:00', endTime: '08:40', enabled: true },
+        { id: 2, periodName: '第二节', periodType: '上午', periodOrder: 2, startTime: '08:50', endTime: '09:30', enabled: true },
+        { id: 3, periodName: '第三节', periodType: '上午', periodOrder: 3, startTime: '09:50', endTime: '10:30', enabled: true },
+        { id: 4, periodName: '第四节', periodType: '上午', periodOrder: 4, startTime: '10:40', endTime: '11:20', enabled: true },
+        { id: 5, periodName: '第五节', periodType: '下午', periodOrder: 5, startTime: '14:00', endTime: '14:40', enabled: true },
+        { id: 6, periodName: '第六节', periodType: '下午', periodOrder: 6, startTime: '14:50', endTime: '15:30', enabled: true },
+        { id: 7, periodName: '第七节', periodType: '下午', periodOrder: 7, startTime: '15:50', endTime: '16:30', enabled: true },
+        { id: 8, periodName: '第八节', periodType: '下午', periodOrder: 8, startTime: '16:40', endTime: '17:20', enabled: true },
+      ];
+      return page(rows);
+    },
+    // GET /api/ai/basedata/getAllSubject — 科目列表
+    getAllSubject() {
+      const rows = STUDENT_EVAL_SUBJECTS.map((s, i) => ({ subjectCode: 'S' + (i + 1), subjectName: s, enabled: true }));
+      return page(rows);
+    },
+    // GET /api/ai/termclass/getTermClass — 学期班级
+    getTermClass(campusId, termId, gradeCode) {
+      let rows = CLASS_EVAL_CLASSES.map(c => ({
+        id: c.termClassId, campusId: c.campusId, campusName: resolveCampusName(c.campusId),
+        termId: 101, termName: '2025-2026学年第二学期',
+        gradeCode: c.gradeCode, gradeName: c.gradeName,
+        termClassName: c.termClassName, headTeacherId: 0, headTeacherName: '—',
+        classStatus: 1, registerYear: 2025,
+      }));
+      if (campusId !== '' && campusId != null) rows = rows.filter(r => r.campusId === campusId);
+      if (gradeCode) rows = rows.filter(r => r.gradeCode === gradeCode);
+      return page(rows);
+    },
+    // GET /api/ai/termclass/getTermClassStudentByTermClassId — 班级学生
+    getTermClassStudentByTermClassId(termClassId) {
+      const cls = CLASS_EVAL_CLASSES.find(c => c.termClassId === termClassId);
+      if (!cls) return page([]);
+      // 从学生评价数据派生学生名单
+      const evalRows = MOCK_API.getStudentEvaluationList(cls.campusId, 101).rows || [];
+      const seen = new Set();
+      const students = [];
+      evalRows.forEach(r => {
+        if (r.termClassName === cls.termClassName && !seen.has(r.studentId)) {
+          seen.add(r.studentId);
+          students.push({
+            id: r.studentId, name: r.studentName, sno: r.sno,
+            termClassId, termClassName: r.termClassName,
+            campusId: r.campusId, campusName: r.campusName,
+            termId: 101, termName: '2025-2026学年第二学期',
+            gradeCode: r.gradeCode, sex: r.sex, enrollmentDate: '2025-09-01', status: 1,
+          });
+        }
+      });
+      return page(students);
+    },
   };
 
   // ============================================================
@@ -500,7 +574,7 @@
   // 状态
   // ============================================================
   let state = { campusId: '', termId: null };  // campusId='' → 全部校部
-  let charts = { student: null, klass: null, leavePie: null, leaveTrend: null };
+  let charts = { student: null, studentStack: null, klass: null, leavePie: null, leaveTrend: null };
   let inited = false;
 
   function escapeHtml(text) {
@@ -889,50 +963,86 @@
       `).join('');
     }
 
-    // ---- 条形图：各学科评价平均分 ----
-    if (!dom) return;
-    if (!charts.student) charts.student = echarts.init(dom);
-
-    // 按学科聚合平均分（百分制；排除「总评」行，避免与评价项重复计入）
-    const bySubject = new Map();
+    // ---- 堆叠图：学生评价得分 Top 10（按学科堆叠，按总分从高到低排序） ----
+    const stackDom = document.getElementById('wdbStudentEvalStackChart');
+    if (!stackDom) return;
+    if (!charts.studentStack) charts.studentStack = echarts.init(stackDom);
+    // 先确定有数据的学科
+    const stackSubjects = STUDENT_EVAL_SUBJECTS.filter(sub => rows.some(r => r.subjectName === sub && r.indexName !== '总评'));
+    // 按学生 × 学科聚合均分
+    const byStudentSubject = new Map();
     rows.forEach(r => {
       if (r.indexName === '总评') return;
       const v = parseFloat(r.indexValue);
-      if (Number.isNaN(v) || !r.subjectName) return;
-      if (!bySubject.has(r.subjectName)) bySubject.set(r.subjectName, { sum: 0, n: 0 });
-      const o = bySubject.get(r.subjectName);
-      o.sum += v; o.n += 1;
+      if (Number.isNaN(v) || !r.studentName) return;
+      const key = r.studentName;
+      if (!byStudentSubject.has(key)) byStudentSubject.set(key, { name: r.studentName, sno: r.sno, cls: r.termClassName, subjects: {} });
+      const o = byStudentSubject.get(key);
+      if (!o.subjects[r.subjectName]) o.subjects[r.subjectName] = { sum: 0, n: 0 };
+      o.subjects[r.subjectName].sum += v;
+      o.subjects[r.subjectName].n += 1;
     });
-    // 固定学科顺序
-    const subjects = STUDENT_EVAL_SUBJECTS.filter(s => bySubject.has(s));
-    const avg = subjects.map(s => {
-      const o = bySubject.get(s);
-      return Math.round((o.sum / o.n) * 10) / 10;
-    });
+    // 计算每生各科均分 + 总分（各科均分之和 = 堆叠柱高度），按总分降序取 Top 10
+    const studentRanking = Array.from(byStudentSubject.values()).map(o => {
+      const subjectAvgs = {};
+      let total = 0;
+      stackSubjects.forEach(sub => {
+        const s = o.subjects[sub];
+        const avg = s ? Math.round((s.sum / s.n) * 10) / 10 : 0;
+        subjectAvgs[sub] = avg;
+        total += avg;
+      });
+      return { name: o.name, sno: o.sno, cls: o.cls, subjectAvgs, total: Math.round(total * 10) / 10 };
+    }).sort((a, b) => b.total - a.total).slice(0, 10);
 
-    charts.student.setOption({
-      color: [BRAND],
-      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: v => v + ' 分' },
-      grid: { left: 56, right: 40, top: 16, bottom: 24 },
+    const topStudents = studentRanking.map(s => s.name);
+    const stackColors = [BRAND, BRAND_CORAL, '#fbbf24', '#34d399', '#60a5fa', '#a78bfa', '#f472b6', '#fb923c', '#94a3b8', '#22d3ee', '#a3e635'];
+    const stackSeries = stackSubjects.map((sub, idx) => ({
+      name: sub,
+      type: 'bar',
+      stack: 'score',
+      barWidth: '50%',
+      data: topStudents.map(name => {
+        const s = studentRanking.find(r => r.name === name);
+        return s ? s.subjectAvgs[sub] : 0;
+      }).reverse(),
+      itemStyle: { color: stackColors[idx % stackColors.length] },
+      emphasis: { focus: 'series' },
+    }));
+
+    charts.studentStack.setOption({
+      color: stackColors,
+      tooltip: {
+        trigger: 'axis', axisPointer: { type: 'shadow' },
+        formatter: params => {
+          const name = params[0].axisValue;
+          let html = `<b>${name}</b>`;
+          let total = 0;
+          params.forEach(p => { if (p.value > 0) { html += `<br/>${p.marker}${p.seriesName}: ${p.value} 分`; total += p.value; } });
+          html += `<br/><b>合计：${Math.round(total * 10) / 10} 分</b>`;
+          return html;
+        },
+      },
+      legend: {
+        data: stackSubjects, bottom: 0,
+        textStyle: { color: INK_3, fontSize: 10 },
+        itemWidth: 10, itemHeight: 8,
+        type: 'scroll',
+      },
+      grid: { left: 80, right: 24, top: 16, bottom: 40 },
       xAxis: {
-        type: 'value', min: 0, max: 100,
+        type: 'value',
         splitLine: { lineStyle: { color: LINE } },
-        axisLabel: { color: INK_3, fontSize: 11, formatter: '{value}' },
+        axisLabel: { color: INK_3, fontSize: 11 },
       },
       yAxis: {
         type: 'category',
-        data: subjects,
+        data: topStudents.slice().reverse(),
         axisLine: { lineStyle: { color: LINE } },
-        axisLabel: { color: INK_3, fontSize: 12 },
+        axisLabel: { color: INK_3, fontSize: 11 },
         axisTick: { show: false },
       },
-      series: [{
-        type: 'bar',
-        barWidth: '52%',
-        data: avg,
-        itemStyle: { borderRadius: [0, 4, 4, 0], color: BRAND, shadowBlur: 10, shadowColor: GLOW },
-        label: { show: true, position: 'right', color: INK_3, fontSize: 11, formatter: '{c} 分' },
-      }],
+      series: stackSeries,
     }, true);
   }
 
@@ -1625,7 +1735,15 @@
     if (/校队/.test(q)) return 'course-team';
     if (/假|调休|审批/.test(q)) return 'leave';
     if (e.evalItem || /班级评比|班级评价|班级.*得分|班级.*排名|评比/.test(q)) return 'classEval';
-    if (e.subject || e.student || /学生评价|评价覆盖率|覆盖率/.test(q)) return 'studentEval';
+    if (e.subject || e.student || /学生评价|评价覆盖率|覆盖率|学科.*平均|平均.*学科|哪个学科/.test(q)) return 'studentEval';
+    // 新增意图
+    if (/教师信息|老师是谁|工号|登录名|教师资料/.test(q)) return 'teacherInfo';
+    if (/有哪些年级|年级列表|学段|几个年级/.test(q)) return 'gradeInfo';
+    if (/节次|课表时间段|第几节|第.节|上午.*几节|下午.*几节|几节课|几点开始|几点结束/.test(q)) return 'periodInfo';
+    if (/有哪些科目|科目列表|学科列表|开了什么课/.test(q)) return 'subjectInfo';
+    if (/开了哪些课|开了什么课/.test(q)) return 'course-club'; // 追问"该教师开了哪些课"默认归社团课
+    if (/有哪些班级|班级列表|某年级的班/.test(q) || (e.grade && /班级|班/.test(q) && !/评比|评价|得分|排名/.test(q))) return 'classInfo';
+    if (/学生名单|班级学生|有哪些学生|某班.*学生|学生.*哪个班/.test(q)) return 'classStudent';
     if (/第几周|当前周|本周|周次|学期|学生数|教师数|多少学生|多少教师|学生总数|教师总数|校部|几个班|班级数|年级/.test(q)) return 'baseData';
     return 'fallback';
   }
@@ -1740,12 +1858,35 @@
   function handleStudentEval(q, e) {
     const resp = MOCK_API.getStudentEvaluationList(state.campusId, state.termId);
     let rows = resp.rows || [];
+    // 子意图：评价覆盖率
     if (/覆盖率/.test(q)) {
       const total = MOCK_API.getStudentTotal(state.campusId, state.termId).total;
       const cov = MOCK_STUDENT_EVAL_COVERAGE[state.campusId] ?? MOCK_STUDENT_EVAL_COVERAGE[''];
       const evaluated = Math.round(total * cov / 100);
       return { text: `评价覆盖率 ${cov.toFixed(1)}%（已评价 ${evaluated.toLocaleString()} / 应评价 ${total.toLocaleString()} 人）。` };
     }
+    // 子意图：哪个学科评价平均分最高/最低
+    const wantHighest = /最高|最好|最高分/.test(q);
+    const wantLowest = /最低|最差|最低分/.test(q);
+    if ((wantHighest || wantLowest) && !e.student && !e.className && !e.grade) {
+      const bySub = new Map();
+      rows.forEach(r => {
+        if (r.indexName === '总评') return;
+        const v = parseFloat(r.indexValue);
+        if (Number.isNaN(v) || !r.subjectName) return;
+        if (!bySub.has(r.subjectName)) bySub.set(r.subjectName, { sum: 0, n: 0 });
+        const o = bySub.get(r.subjectName);
+        o.sum += v; o.n += 1;
+      });
+      if (!bySub.size) return { text: '未找到学生评价数据。' };
+      const arr = Array.from(bySub.entries()).map(([name, o]) => ({ name, avg: Math.round((o.sum / o.n) * 10) / 10 })).sort((a, b) => b.avg - a.avg);
+      if (wantHighest) {
+        return { text: `评价平均分最高的学科：${arr[0].name}（${arr[0].avg} 分）`, card: { type: 'records', columns: ['学科', '评价平均分'], rows: arr.slice(0, 5).map(x => [x.name, x.avg + ' 分']) } };
+      }
+      const last = arr[arr.length - 1];
+      return { text: `评价平均分最低的学科：${last.name}（${last.avg} 分）`, card: { type: 'records', columns: ['学科', '评价平均分'], rows: arr.slice(-5).reverse().map(x => [x.name, x.avg + ' 分']) } };
+    }
+    // 子意图：某学生评价
     if (e.student) {
       const sr = rows.filter(r => r.studentName === e.student);
       if (!sr.length) return { text: `未找到${escapeHtml(e.student)}的评价记录。` };
@@ -1753,12 +1894,14 @@
       const avg = evalRows.length ? evalRows.reduce((s, r) => s + parseFloat(r.indexValue), 0) / evalRows.length : 0;
       return { text: `${escapeHtml(e.student)}共 ${sr.length} 条评价，平均分 ${avg.toFixed(1)} 分：`, card: { type: 'records', columns: STUEVAL_RECORD_COLS, rows: sr.slice(0, 8).map(stuevalRecordRow) } };
     }
+    // 子意图：某学科评价平均分
     if (e.subject) {
       const sr = rows.filter(r => r.subjectName === e.subject && r.indexName !== '总评');
       if (!sr.length) return { text: `未找到${e.subject}学科的评价数据。` };
       const avg = sr.reduce((s, r) => s + parseFloat(r.indexValue), 0) / sr.length;
-      return { text: `${e.subject}学科平均分 ${avg.toFixed(1)} 分（基于 ${sr.length} 条评价）：`, card: { type: 'records', columns: STUEVAL_RECORD_COLS, rows: sr.slice(0, 8).map(stuevalRecordRow) } };
+      return { text: `${e.subject}学科评价平均分 ${avg.toFixed(1)} 分（基于 ${sr.length} 条评价）：`, card: { type: 'records', columns: STUEVAL_RECORD_COLS, rows: sr.slice(0, 8).map(stuevalRecordRow) } };
     }
+    // 子意图：某年级/班级评价
     if (e.className || e.grade) {
       const sr = rows.filter(r => e.className ? r.termClassName === e.className : r.gradeCode === e.grade);
       if (!sr.length) return { text: '未找到相关学生评价数据。' };
@@ -1767,7 +1910,8 @@
       const avg = evalRows.length ? evalRows.reduce((s, r) => s + parseFloat(r.indexValue), 0) / evalRows.length : 0;
       return { text: `${scope}学生评价共 ${sr.length} 条，平均分 ${avg.toFixed(1)} 分：`, card: { type: 'records', columns: STUEVAL_RECORD_COLS, rows: sr.slice(0, 8).map(stuevalRecordRow) } };
     }
-    return { text: `当前范围学生评价共 ${rows.length} 条。可问「数学平均分」「张明的评价」「评价覆盖率」等。` };
+    // 子意图：概览（兜底）
+    return { text: `当前范围学生评价共 ${rows.length} 条。可问「数学评价平均分」「张明的评价」「评价覆盖率」「哪个学科评价平均分最高」等。` };
   }
 
   // ---- handler: 班级评价 ----
@@ -1878,6 +2022,92 @@
     return { text: `${t.termName} · 第 12 周；教师 ${tea} 人，学生 ${stu.toLocaleString()} 人（${scopeLabel()}）。` };
   }
 
+  // ---- handler: 教师信息查询 (INTENT-07) ----
+  const TEACHER_INFO_COLS = ['教师 ID', '姓名', '登录名'];
+  function handleTeacherInfo(q, e) {
+    if (!e.teacher) return { text: '请指定要查询的教师姓名，如「张老师的教师信息」。' };
+    // 从请假/课程数据匹配 teacherId
+    const sources = [DATASET_TEACHER_LEAVE, DATASET_SCHOOL_COURSE, DATASET_SCHOOL_TEAM];
+    let teacherId = null;
+    for (const src of sources) {
+      const found = src.find(r => r.teacherName === e.teacher);
+      if (found) { teacherId = found.teacherId; break; }
+    }
+    if (!teacherId) return { text: `未找到${escapeHtml(e.teacher)}的教师信息。` };
+    const resp = MOCK_API.getUserById(teacherId);
+    const d = resp.data;
+    if (!d) return { text: `未找到${escapeHtml(e.teacher)}的教师信息。` };
+    return { text: `${escapeHtml(e.teacher)}：教师 ID ${d.id}，登录名 ${escapeHtml(d.loginName)}。`, card: { type: 'records', columns: TEACHER_INFO_COLS, rows: [[d.id, d.name, d.loginName]] } };
+  }
+
+  // ---- handler: 年级信息查询 (INTENT-08) ----
+  const GRADE_INFO_COLS = ['年级编码', '年级名称', '学段', '启用'];
+  function handleGradeInfo(q, e) {
+    const rows = MOCK_API.getAllGrade().rows || [];
+    if (!rows.length) return { text: '未找到年级数据。' };
+    const stageMap = { 1: '小学', 2: '初中', 3: '高中' };
+    return { text: `共有 ${rows.length} 个年级：${rows.map(r => r.gradeName).join('、')}。`, card: { type: 'records', columns: GRADE_INFO_COLS, rows: rows.map(r => [r.gradeCode, r.gradeName, stageMap[r.stage] || '—', r.enabled ? '是' : '否']) } };
+  }
+
+  // ---- handler: 节次信息查询 (INTENT-11) ----
+  const PERIOD_INFO_COLS = ['节次', '类型', '顺序', '起止时间', '启用'];
+  function handlePeriodInfo(q, e) {
+    const rows = MOCK_API.getAllPeriod().rows || [];
+    if (!rows.length) return { text: '未找到节次数据。' };
+    const am = rows.filter(r => r.periodType === '上午');
+    const pm = rows.filter(r => r.periodType === '下午');
+
+    // 子意图：第N节课几点开始/结束 → 直接回答具体时间
+    const m = q.match(/第(.+?)节/);
+    if (m && /几点|开始|结束|时间/.test(q)) {
+      const period = rows.find(r => r.periodName === `第${m[1]}节`);
+      if (period) {
+        return { text: `${period.periodName}（${period.periodType}）：${period.startTime} - ${period.endTime}。` };
+      }
+    }
+
+    // 子意图：上午/下午有几节课
+    if (/上午/.test(q) && /几节/.test(q)) {
+      return { text: `上午共有 ${am.length} 节课：${am.map(r => `${r.periodName}（${r.startTime}-${r.endTime}）`).join('、')}。` };
+    }
+    if (/下午/.test(q) && /几节/.test(q)) {
+      return { text: `下午共有 ${pm.length} 节课：${pm.map(r => `${r.periodName}（${r.startTime}-${r.endTime}）`).join('、')}。` };
+    }
+
+    // 默认：展示全部节次
+    return { text: `共有 ${rows.length} 个节次（上午 ${am.length} 节、下午 ${pm.length} 节）。`, card: { type: 'records', columns: PERIOD_INFO_COLS, rows: rows.map(r => [r.periodName, r.periodType, r.periodOrder, `${r.startTime}-${r.endTime}`, r.enabled ? '是' : '否']) } };
+  }
+
+  // ---- handler: 科目信息查询 (INTENT-12) ----
+  const SUBJECT_INFO_COLS = ['科目编码', '科目名称', '启用'];
+  function handleSubjectInfo(q, e) {
+    const rows = MOCK_API.getAllSubject().rows || [];
+    if (!rows.length) return { text: '未找到科目数据。' };
+    return { text: `共有 ${rows.length} 个科目：${rows.map(r => r.subjectName).join('、')}。`, card: { type: 'records', columns: SUBJECT_INFO_COLS, rows: rows.map(r => [r.subjectCode, r.subjectName, r.enabled ? '是' : '否']) } };
+  }
+
+  // ---- handler: 班级信息查询 (INTENT-13) ----
+  const CLASS_INFO_COLS = ['班级名称', '校部', '年级', '状态'];
+  function handleClassInfo(q, e) {
+    const resp = MOCK_API.getTermClass(state.campusId, state.termId, e.grade);
+    const rows = resp.rows || [];
+    if (!rows.length) return { text: '未找到班级数据。' };
+    const scope = e.grade ? e.gradeName : '全部';
+    return { text: `${scope}共有 ${rows.length} 个班级：${rows.map(r => r.termClassName).join('、')}。`, card: { type: 'records', columns: CLASS_INFO_COLS, rows: rows.map(r => [r.termClassName, r.campusName, r.gradeName, r.classStatus === 1 ? '正常' : '—']) } };
+  }
+
+  // ---- handler: 班级学生查询 (INTENT-14) ----
+  const CLASS_STUDENT_COLS = ['学号', '姓名', '班级', '校部', '性别', '入学时间'];
+  function handleClassStudent(q, e) {
+    if (!e.className) return { text: '请指定要查询的班级，如「一(1)班有哪些学生？」' };
+    const cls = CLASS_EVAL_CLASSES.find(c => c.termClassName === e.className);
+    if (!cls) return { text: `未找到${e.className}。` };
+    const resp = MOCK_API.getTermClassStudentByTermClassId(cls.termClassId);
+    const rows = resp.rows || [];
+    if (!rows.length) return { text: `${e.className}暂无学生数据。` };
+    return { text: `${e.className}共有 ${rows.length} 名学生：`, card: { type: 'records', columns: CLASS_STUDENT_COLS, rows: rows.map(r => [r.sno, r.name, r.termClassName, r.campusName, SEX_MAP[r.sex] || '—', r.enrollmentDate]) } };
+  }
+
   // 欢迎页 4 推荐问题
   const WELCOME_QUESTIONS = [
     '当前是第几周？',
@@ -1893,6 +2123,12 @@
     'studentEval': { domain: '学生评价', caliber: '按当前学期、当前校部学生评价记录统计（排除总评行）。', followups: ['评价覆盖率是多少？', '哪个学科平均分最高？'] },
     'classEval': { domain: '班级评价', caliber: '按班级评比记录的分数算术平均。', followups: ['哪个班级评比得分最低？', '卫生常规得分排名如何？'] },
     'baseData': { domain: '基础数据', caliber: '当前学期基础数据。', followups: ['本学期什么时候结束？', '小学部有多少学生？'] },
+    'teacherInfo': { domain: '基础数据', caliber: '按教师 ID 精确查询。', followups: ['该教师请了几天假？', '该教师开了哪些课？'] },
+    'gradeInfo': { domain: '基础数据', caliber: '全量年级列表。', followups: ['一年级有几个班？', '各年级学生评价如何？'] },
+    'periodInfo': { domain: '基础数据', caliber: '全量节次列表。', followups: ['第一节课几点开始？', '下午有几节课？'] },
+    'subjectInfo': { domain: '基础数据', caliber: '全量科目列表。', followups: ['数学学科的平均分是多少？', '语文学科的评价情况？'] },
+    'classInfo': { domain: '班级学生', caliber: '按当前学期、当前校部过滤。', followups: ['一(1)班有哪些学生？', '一年级的评比情况？'] },
+    'classStudent': { domain: '班级学生', caliber: '按班级 ID 查询学生名单。', followups: ['这些学生的评价情况？', '该班的评比得分？'] },
   };
   const DISAMBIG_CANDIDATES = [
     { name: '李老师', campus: '小学部', subject: '语文', sno: 'T***21' },
@@ -1944,12 +2180,18 @@
     else if (intent === 'leave') ans = handleLeave(q, e);
     else if (intent === 'studentEval') ans = handleStudentEval(q, e);
     else if (intent === 'classEval') ans = handleClassEval(q, e);
+    else if (intent === 'teacherInfo') ans = handleTeacherInfo(q, e);
+    else if (intent === 'gradeInfo') ans = handleGradeInfo(q, e);
+    else if (intent === 'periodInfo') ans = handlePeriodInfo(q, e);
+    else if (intent === 'subjectInfo') ans = handleSubjectInfo(q, e);
+    else if (intent === 'classInfo') ans = handleClassInfo(q, e);
+    else if (intent === 'classStudent') ans = handleClassStudent(q, e);
     else if (intent === 'baseData') ans = handleBaseData(q, e);
     else ans = { text: '未识别你的问题，可试试以下问法：', card: { rows: WELCOME_QUESTIONS.map(s => ({ label: s, value: '' })) } };
     const detailMap = { 'course-club': 'club', 'course-team': 'team', 'leave': 'leave', 'studentEval': 'studentEval', 'classEval': 'classEval' };
     ans.detail = detailMap[intent] || null;
     if (ans.card) {
-      const titleMap = { 'course-club': '社团课 · 数据明细', 'course-team': '校队课 · 数据明细', 'leave': '教师请假 · 数据明细', 'studentEval': '学生评价 · 数据明细', 'classEval': '班级评价 · 数据明细' };
+      const titleMap = { 'course-club': '社团课 · 数据明细', 'course-team': '校队课 · 数据明细', 'leave': '教师请假 · 数据明细', 'studentEval': '学生评价 · 数据明细', 'classEval': '班级评价 · 数据明细', 'teacherInfo': '教师信息 · 数据明细', 'gradeInfo': '年级信息 · 数据明细', 'periodInfo': '节次信息 · 数据明细', 'subjectInfo': '科目信息 · 数据明细', 'classInfo': '班级信息 · 数据明细', 'classStudent': '班级学生 · 数据明细' };
       ans.card.title = ans.card.title || titleMap[intent] || '可问的问题';
     }
     const meta = INTENT_META[intent] || { domain: '企微 OA', caliber: '', followups: WELCOME_QUESTIONS.slice(0, 2) };
