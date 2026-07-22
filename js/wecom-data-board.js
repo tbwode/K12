@@ -1697,6 +1697,12 @@
   ).values());
   const STUDENT_NAME_SET = Array.from(new Set(DATASET_STUDENT_EVAL.map(r => r.studentName)));
 
+  // 课程名称集合（用于实体抽取）
+  const COURSE_NAME_SET = Array.from(new Set([
+    ...DATASET_SCHOOL_COURSE.map(r => r.name),
+    ...DATASET_SCHOOL_TEAM.map(r => r.name),
+  ]));
+
   function extractEntities(q) {
     const e = {};
     // 教师
@@ -1709,6 +1715,8 @@
     for (const n of STUDENT_NAME_SET) { if (n && q.includes(n)) { e.student = n; break; } }
     // 学科
     for (const s of STUDENT_EVAL_SUBJECTS) { if (q.includes(s)) { e.subject = s; break; } }
+    // 课程名称（社团课/校队课）
+    for (const n of COURSE_NAME_SET) { if (n && q.includes(n)) { e.courseName = n; break; } }
     // 年级
     for (const g of GRADE_LIST) { if (q.includes(g.gradeName)) { e.grade = g.gradeCode; e.gradeName = g.gradeName; break; } }
     // 班级
@@ -1731,8 +1739,17 @@
   }
 
   function matchIntent(q, e) {
+    // 课程名称命中 → 社团课/校队课（根据数据集判断）
+    if (e.courseName) {
+      const inClub = DATASET_SCHOOL_COURSE.some(r => r.name === e.courseName);
+      const inTeam = DATASET_SCHOOL_TEAM.some(r => r.name === e.courseName);
+      if (inClub) return 'course-club';
+      if (inTeam) return 'course-team';
+    }
     if (/社团/.test(q)) return 'course-club';
     if (/校队/.test(q)) return 'course-team';
+    // 上课时间/地点/课程详情 → 归社团课
+    if (/上课时间|上课地点|课程时间|课程地点/.test(q) && e.courseName) return 'course-club';
     if (/假|调休|审批/.test(q)) return 'leave';
     if (e.evalItem || /班级评比|班级评价|班级.*得分|班级.*排名|评比/.test(q)) return 'classEval';
     if (e.subject || e.student || /学生评价|评价覆盖率|覆盖率|学科.*平均|平均.*学科|哪个学科/.test(q)) return 'studentEval';
@@ -1779,6 +1796,27 @@
     if (wantTop) rows2.sort((a, b) => rate(b) - rate(a));
     if (wantBottom) rows2.sort((a, b) => rate(a) - rate(b));
     const courseCard = (slice) => ({ type: 'records', columns: COURSE_RECORD_COLS, rows: slice.map(courseRecordRow) });
+
+    // 子意图：查某门课程的具体信息（上课时间/地点/教师等）
+    if (e.courseName) {
+      const course = rows.find(r => r.name === e.courseName);
+      if (!course) return { text: `未找到「${escapeHtml(e.courseName)}」这门${kindName}。` };
+      const campusName = resolveCampusName(course.campusId) || '—';
+      const total = course.numLimit || 0;
+      const enrolled = course.studentCount || 0;
+      // 根据问题中提到的具体字段回答
+      if (/上课时间|几点|时间/.test(q)) {
+        return { text: `「${escapeHtml(course.name)}」的上课时间是${escapeHtml(course.weekDay || '—')}。` };
+      }
+      if (/地点|在哪|教室|场地/.test(q)) {
+        return { text: `「${escapeHtml(course.name)}」的上课地点是${escapeHtml(course.location || '—')}。` };
+      }
+      if (/教师|老师|谁开的|谁教/.test(q)) {
+        return { text: `「${escapeHtml(course.name)}」的开课教师是${escapeHtml(course.teacherName || '—')}。` };
+      }
+      // 默认：展示课程完整信息
+      return { text: `「${escapeHtml(course.name)}」：开课教师 ${escapeHtml(course.teacherName || '—')}，校部 ${escapeHtml(campusName)}，已选 ${enrolled}/${total}，上课时间 ${escapeHtml(course.weekDay || '—')}，地点 ${escapeHtml(course.location || '—')}。` };
+    }
 
     if (e.teacher) {
       if (!rows2.length) return { text: `未找到${escapeHtml(e.teacher)}的${kindName}。` };
@@ -2116,19 +2154,56 @@
     '本周一年级各班评比情况如何？',
   ];
   const DATA_UPDATE = '2026-06-26 02:35';
+  // 追问问题：根据意图 + 回答内容动态生成（模拟 LLM 生成，真实接入后由模型输出）
+  // 规则：不与用户当前问题重复、不与已展示过的追问重复
+  const usedFollowups = new Set();  // 全局已展示追问集合
+  function generateFollowups(intent, ans, userQuestion) {
+    const pools = {
+      'course-club': ['哪些社团课还没报满？', '校队课报名情况如何？', ans.card?.rows?.[0]?.[0] ? `${ans.card.rows[0][0]}的上课时间是什么？` : '社团课报名率排行？', '哪些社团课人数最少？'],
+      'course-team': ['哪些校队课还没报满？', '社团课报名情况如何？', '校队课报名率排行？', '校队课有哪些年级的课？'],
+      'leave': [ans.conclusion?.includes('张老师') ? '张老师开了哪些课？' : '请假最多的老师是谁？', '有哪些待审批的请假？', '病假有多少人次？', '调休有多少人次？', '第8周有多少请假？'],
+      'studentEval': [ans.conclusion?.includes('数学') ? '语文学科评价平均分是多少？' : '数学学科评价平均分是多少？', '评价覆盖率是多少？', '哪个学科评价平均分最高？', '哪个学科评价平均分最低？', '张明的评价情况？'],
+      'classEval': [ans.conclusion?.includes('最高') ? '哪个班级评比得分最低？' : '哪个班级评比得分最高？', '卫生常规得分排名如何？', '一年级各班评比情况如何？', '课堂纪律得分排名如何？'],
+      'baseData': ['本学期什么时候结束？', '小学部有多少学生？', '当前是第几周？', '中学部有多少学生？', '共有几个校部？'],
+      'teacherInfo': [(() => { const m = ans.conclusion?.match(/^(.+?)：/); return m ? `${m[1]}请了几天假？` : '请假最多的老师是谁？'; })(), (() => { const m = ans.conclusion?.match(/^(.+?)：/); return m ? `${m[1]}开了哪些课？` : '哪些社团课还没报满？'; })(), '有哪些待审批的请假？'],
+      'gradeInfo': ['一年级有几个班？', '三年级的学生评价如何？', '六年级的评比情况？', '有哪些科目？'],
+      'periodInfo': ['第一节课几点开始？', '下午有几节课？', '上午有几节课？', '第三节课几点结束？'],
+      'subjectInfo': ['数学学科评价平均分是多少？', '语文学科的评价情况？', '英语学科评价平均分？', '有哪些年级？'],
+      'classInfo': ['一(1)班有哪些学生？', '一年级的评比情况如何？', '三年级有哪些班级？', '一(1)班的学生评价？'],
+      'classStudent': ['这些学生的评价情况？', '该班的评比得分？', '该班有哪些社团课？', '该班的学生评价平均分？'],
+    };
+    const pool = pools[intent] || ['当前是第几周？', '张老师请了几天假？', '有哪些科目？', '学校有哪些年级？'];
+
+    // 过滤：排除与用户当前问题重复 + 排除已展示过的追问
+    const filtered = pool.filter(q => {
+      if (!q) return false;
+      // 与当前问题相似（去标点后包含关系）
+      const norm = q.replace(/[？?！!。，,.]/g, '').trim();
+      const userNorm = (userQuestion || '').replace(/[？?！!。，,.]/g, '').trim();
+      if (norm && userNorm && (userNorm.includes(norm) || norm.includes(userNorm))) return false;
+      // 已展示过
+      if (usedFollowups.has(q)) return false;
+      return true;
+    });
+
+    // 取前 2 个，记录到已展示集合
+    const result = filtered.slice(0, 2);
+    result.forEach(q => usedFollowups.add(q));
+    return result;
+  }
   const INTENT_META = {
-    'course-club': { domain: '课程', caliber: '统计当前学期、当前校部范围内已发布的社团课程报名数据。', followups: ['哪些社团课还没报满？', '校队课报名情况如何？'] },
-    'course-team': { domain: '课程', caliber: '统计当前学期、当前校部范围内已发布的校队课程报名数据。', followups: ['哪些校队课还没报满？', '社团课报名情况如何？'] },
-    'leave': { domain: '教师请假', caliber: '仅统计状态为审批完成的教师请假记录。', followups: ['请假最多的老师是谁？', '有哪些待审批的请假？'] },
-    'studentEval': { domain: '学生评价', caliber: '按当前学期、当前校部学生评价记录统计（排除总评行）。', followups: ['评价覆盖率是多少？', '哪个学科平均分最高？'] },
-    'classEval': { domain: '班级评价', caliber: '按班级评比记录的分数算术平均。', followups: ['哪个班级评比得分最低？', '卫生常规得分排名如何？'] },
-    'baseData': { domain: '基础数据', caliber: '当前学期基础数据。', followups: ['本学期什么时候结束？', '小学部有多少学生？'] },
-    'teacherInfo': { domain: '基础数据', caliber: '按教师 ID 精确查询。', followups: ['该教师请了几天假？', '该教师开了哪些课？'] },
-    'gradeInfo': { domain: '基础数据', caliber: '全量年级列表。', followups: ['一年级有几个班？', '各年级学生评价如何？'] },
-    'periodInfo': { domain: '基础数据', caliber: '全量节次列表。', followups: ['第一节课几点开始？', '下午有几节课？'] },
-    'subjectInfo': { domain: '基础数据', caliber: '全量科目列表。', followups: ['数学学科的平均分是多少？', '语文学科的评价情况？'] },
-    'classInfo': { domain: '班级学生', caliber: '按当前学期、当前校部过滤。', followups: ['一(1)班有哪些学生？', '一年级的评比情况？'] },
-    'classStudent': { domain: '班级学生', caliber: '按班级 ID 查询学生名单。', followups: ['这些学生的评价情况？', '该班的评比得分？'] },
+    'course-club': { domain: '课程', caliber: '统计当前学期、当前校部范围内已发布的社团课程报名数据。' },
+    'course-team': { domain: '课程', caliber: '统计当前学期、当前校部范围内已发布的校队课程报名数据。' },
+    'leave': { domain: '教师请假', caliber: '仅统计状态为审批完成的教师请假记录。' },
+    'studentEval': { domain: '学生评价', caliber: '按当前学期、当前校部学生评价记录统计（排除总评行）。' },
+    'classEval': { domain: '班级评价', caliber: '按班级评比记录的分数算术平均。' },
+    'baseData': { domain: '基础数据', caliber: '当前学期基础数据。' },
+    'teacherInfo': { domain: '基础数据', caliber: '按教师 ID 精确查询。' },
+    'gradeInfo': { domain: '基础数据', caliber: '全量年级列表。' },
+    'periodInfo': { domain: '基础数据', caliber: '全量节次列表。' },
+    'subjectInfo': { domain: '基础数据', caliber: '全量科目列表。' },
+    'classInfo': { domain: '班级学生', caliber: '按当前学期、当前校部过滤。' },
+    'classStudent': { domain: '班级学生', caliber: '按班级 ID 查询学生名单。' },
   };
   const DISAMBIG_CANDIDATES = [
     { name: '李老师', campus: '小学部', subject: '语文', sno: 'T***21' },
@@ -2187,20 +2262,27 @@
     else if (intent === 'classInfo') ans = handleClassInfo(q, e);
     else if (intent === 'classStudent') ans = handleClassStudent(q, e);
     else if (intent === 'baseData') ans = handleBaseData(q, e);
-    else ans = { text: '未识别你的问题，可试试以下问法：', card: { rows: WELCOME_QUESTIONS.map(s => ({ label: s, value: '' })) } };
+    else {
+      ans = {
+        text: '未识别到您的问题。\n\n当前支持问数的数据范围：基础数据（学期/周次/师生数）、教师请假、班级评比、学生评价、社团课、校队课、教师信息、年级信息、节次信息、科目信息、班级信息、班级学生。',
+        card: { rows: WELCOME_QUESTIONS.map(s => ({ label: s, value: '' })) },
+        state: 'unrecognized',
+      };
+    }
     const detailMap = { 'course-club': 'club', 'course-team': 'team', 'leave': 'leave', 'studentEval': 'studentEval', 'classEval': 'classEval' };
     ans.detail = detailMap[intent] || null;
     if (ans.card) {
       const titleMap = { 'course-club': '社团课 · 数据明细', 'course-team': '校队课 · 数据明细', 'leave': '教师请假 · 数据明细', 'studentEval': '学生评价 · 数据明细', 'classEval': '班级评价 · 数据明细', 'teacherInfo': '教师信息 · 数据明细', 'gradeInfo': '年级信息 · 数据明细', 'periodInfo': '节次信息 · 数据明细', 'subjectInfo': '科目信息 · 数据明细', 'classInfo': '班级信息 · 数据明细', 'classStudent': '班级学生 · 数据明细' };
       ans.card.title = ans.card.title || titleMap[intent] || '可问的问题';
     }
-    const meta = INTENT_META[intent] || { domain: '企微 OA', caliber: '', followups: WELCOME_QUESTIONS.slice(0, 2) };
+    const meta = INTENT_META[intent] || { domain: '企微 OA', caliber: '' };
     ans.conclusion = ans.text;
     ans.chart = buildChartForIntent(intent, q, e);
     ans.timeRange = intent === 'leave' ? leaveDateRange() : termRange();
     ans.caliber = meta.caliber;
     ans.source = `企微 OA · ${meta.domain}数据，更新于 ${DATA_UPDATE}`;
-    ans.followups = meta.followups;
+    // 未识别不生成追问
+    ans.followups = ans.state === 'unrecognized' ? [] : generateFollowups(intent, ans, q);
     return ans;
   }
 
@@ -2340,6 +2422,20 @@
     if (m.state === 'no-perm' || m.state === 'not-connected') {
       return `<div class="wdb-chat-bubble is-bot">${stateBlock(m)}</div>`;
     }
+    // 未识别：展示结论 + 推荐问题卡片（可点击），不展示追问
+    if (m.state === 'unrecognized') {
+      const recRows = (m.card?.rows || []).map((r, idx) => `
+        <tr class="wdb-rec-row" data-rec-idx="${idx}" style="cursor:pointer;">
+          <td class="wdb-chat-card-label" style="color:#e63323;">${escapeHtml(r.label)}</td>
+        </tr>`).join('');
+      return `<div class="wdb-chat-bubble is-bot">
+        ${m.conclusion ? `<div class="wdb-ans-conclusion">${escapeHtml(m.conclusion)}</div>` : ''}
+        <div class="wdb-chat-card"><div class="wdb-chat-card-head">推荐问题（点击直接提问）</div>
+          <table class="wdb-chat-card-table"><tbody>${recRows}</tbody></table>
+        </div>
+        ${actionsBlock(i)}
+      </div>`;
+    }
     // 消歧
     if (m.state === 'disambiguate') {
       return `<div class="wdb-chat-bubble is-bot"><div class="wdb-ans-conclusion">${escapeHtml(m.conclusion)}</div>${candidatesBlock(m)}</div>`;
@@ -2418,6 +2514,7 @@
     const box = document.getElementById('wdbChatMessages');
     if (!box) return;
     box.querySelectorAll('.wdb-ans-followup').forEach(b => b.addEventListener('click', () => sendQuestion(b.textContent)));
+    box.querySelectorAll('.wdb-rec-row').forEach(b => b.addEventListener('click', () => sendQuestion(b.textContent.trim())));
     box.querySelectorAll('.wdb-chat-detail-btn').forEach(b => b.addEventListener('click', () => openDetailFromChat(b.dataset.detail)));
     box.querySelectorAll('.wdb-candidate').forEach(b => b.addEventListener('click', () => resolveDisambiguate(Number(b.dataset.cand))));
     box.querySelectorAll('.wdb-ans-act[data-act]').forEach(b => {
@@ -2487,7 +2584,7 @@
       timeRange: leaveDateRange(),
       caliber: '仅统计状态为审批完成的教师请假记录。',
       source: `企微 OA · 教师请假数据，更新于 ${DATA_UPDATE}`,
-      followups: ['该教师请假最多的类型？', '其他教师请假情况？'],
+
     };
     // 替换最后一条消歧消息（无论位置）
     for (let i = chatCurrent.messages.length - 1; i >= 0; i--) {
