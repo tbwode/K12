@@ -795,13 +795,19 @@
     );
   }
 
-  function openStudentEvalModal() {
+  function openStudentEvalModal(slots) {
     closeListModal();
-    // 默认筛选：校部=全部、学期=当前、评价类型=第一个、年级=第一个；展示该年级学生所有科目评分
     const currentTermId = MOCK_API.getCurrentTerm().data.id;
-    const defaultType = STUDENT_EVAL_TYPES[0].code;        // 学习习惯
-    const defaultGrade = STUDENT_EVAL_CLASSES[0].gradeCode; // 一年级 G1
-    studentEvalFilter = { campusId: '', termId: currentTermId, indexTypeCode: defaultType, gradeCode: defaultGrade, termClassName: '', keyword: '' };
+    // 从智能问数槽位带入筛选条件
+    const s = slots || {};
+    studentEvalFilter = {
+      campusId: s.campus ?? '',
+      termId: currentTermId,
+      indexTypeCode: s.indexTypeCode ?? STUDENT_EVAL_TYPES[0].code,
+      gradeCode: s.grade ?? STUDENT_EVAL_CLASSES[0].gradeCode,
+      termClassName: s.className ?? '',
+      keyword: s.student ? s.student : '',
+    };
 
     const campuses = MOCK_API.getAllCampus().rows;
     const terms = MOCK_API.getAllTerm().rows;
@@ -831,40 +837,40 @@
               <span class="wdb-filter-label">校部</span>
               <select class="wdb-select" id="wdbSeCampus">
                 <option value="">全部校部</option>
-                ${campuses.map(c => option(c.id, c.campusName, false)).join('')}
+                ${campuses.map(c => option(c.id, c.campusName, c.id === studentEvalFilter.campusId)).join('')}
               </select>
             </label>
             <label class="wdb-filter">
               <span class="wdb-filter-label">学期</span>
               <select class="wdb-select" id="wdbSeTerm">
                 <option value="">全部学期</option>
-                ${terms.map(t => option(t.id, t.termName + (t.termStatus === 1 ? '（当前）' : ''), t.id === currentTermId)).join('')}
+                ${terms.map(t => option(t.id, t.termName + (t.termStatus === 1 ? '（当前）' : ''), t.id === studentEvalFilter.termId)).join('')}
               </select>
             </label>
             <label class="wdb-filter">
               <span class="wdb-filter-label">评价类型</span>
               <select class="wdb-select" id="wdbSeType">
                 <option value="">全部类型</option>
-                ${STUDENT_EVAL_TYPES.map(t => option(t.code, t.name, t.code === defaultType)).join('')}
+                ${STUDENT_EVAL_TYPES.map(t => option(t.code, t.name, t.code === studentEvalFilter.indexTypeCode)).join('')}
               </select>
             </label>
             <label class="wdb-filter">
               <span class="wdb-filter-label">年级</span>
               <select class="wdb-select" id="wdbSeGrade">
                 <option value="">全部年级</option>
-                ${grades.map(g => option(g.gradeCode, g.gradeName, g.gradeCode === defaultGrade)).join('')}
+                ${grades.map(g => option(g.gradeCode, g.gradeName, g.gradeCode === studentEvalFilter.gradeCode)).join('')}
               </select>
             </label>
             <label class="wdb-filter">
               <span class="wdb-filter-label">班级</span>
               <select class="wdb-select" id="wdbSeClass">
                 <option value="">全部班级</option>
-                ${classes.map(cn => option(cn, cn, false)).join('')}
+                ${classes.map(cn => option(cn, cn, cn === studentEvalFilter.termClassName)).join('')}
               </select>
             </label>
             <label class="wdb-filter">
               <span class="wdb-filter-label">姓名/学号</span>
-              <input type="search" class="wdb-search-input" id="wdbSeKeyword" placeholder="学生姓名或学号">
+              <input type="search" class="wdb-search-input" id="wdbSeKeyword" placeholder="学生姓名或学号" value="${escapeHtml(studentEvalFilter.keyword || '')}">
             </label>
             <button type="button" class="wdb-query-btn" id="wdbSeQueryBtn">查询</button>
             <button type="button" class="wdb-search-reset" id="wdbSeResetBtn">重置</button>
@@ -917,11 +923,11 @@
     document.getElementById('wdbSeResetBtn').addEventListener('click', () => {
       document.getElementById('wdbSeCampus').value = '';
       document.getElementById('wdbSeTerm').value = String(currentTermId);
-      document.getElementById('wdbSeType').value = defaultType;
-      document.getElementById('wdbSeGrade').value = defaultGrade;
+      document.getElementById('wdbSeType').value = STUDENT_EVAL_TYPES[0].code;
+      document.getElementById('wdbSeGrade').value = STUDENT_EVAL_CLASSES[0].gradeCode;
       document.getElementById('wdbSeClass').value = '';
       document.getElementById('wdbSeKeyword').value = '';
-      studentEvalFilter = { campusId: '', termId: currentTermId, indexTypeCode: defaultType, gradeCode: defaultGrade, termClassName: '', keyword: '' };
+      studentEvalFilter = { campusId: '', termId: currentTermId, indexTypeCode: STUDENT_EVAL_TYPES[0].code, gradeCode: STUDENT_EVAL_CLASSES[0].gradeCode, termClassName: '', keyword: '' };
       refresh();
     });
 
@@ -1408,10 +1414,17 @@
     `).join('');
   }
 
-  function openClassEvalModal() {
+  function openClassEvalModal(slots) {
     closeListModal();
     const currentTermId = MOCK_API.getCurrentTerm().data.id;
-    classEvalFilter = { campusId: '', termId: currentTermId, weekSeq: '', gradeCode: '', termClassName: '' };
+    const s = slots || {};
+    classEvalFilter = {
+      campusId: s.campus ?? '',
+      termId: currentTermId,
+      weekSeq: s.week ?? '',
+      gradeCode: s.grade ?? '',
+      termClassName: s.className ?? '',
+    };
 
     const campuses = MOCK_API.getAllCampus().rows;
     const terms = MOCK_API.getAllTerm().rows;
@@ -1441,35 +1454,35 @@
               <span class="wdb-filter-label">校部</span>
               <select class="wdb-select" id="wdbCeCampus">
                 <option value="">全部校部</option>
-                ${campuses.map(c => option(c.id, c.campusName, false)).join('')}
+                ${campuses.map(c => option(c.id, c.campusName, c.id === classEvalFilter.campusId)).join('')}
               </select>
             </label>
             <label class="wdb-filter">
               <span class="wdb-filter-label">学期</span>
               <select class="wdb-select" id="wdbCeTerm">
                 <option value="">全部学期</option>
-                ${terms.map(t => option(t.id, t.termName + (t.termStatus === 1 ? '（当前）' : ''), t.id === currentTermId)).join('')}
+                ${terms.map(t => option(t.id, t.termName + (t.termStatus === 1 ? '（当前）' : ''), t.id === classEvalFilter.termId)).join('')}
               </select>
             </label>
             <label class="wdb-filter">
               <span class="wdb-filter-label">周次</span>
               <select class="wdb-select" id="wdbCeWeek">
                 <option value="">全部周次</option>
-                ${weeks.map(w => option(w.weekSeq, w.weekName, false)).join('')}
+                ${weeks.map(w => option(w.weekSeq, w.weekName, w.weekSeq === classEvalFilter.weekSeq)).join('')}
               </select>
             </label>
             <label class="wdb-filter">
               <span class="wdb-filter-label">年级</span>
               <select class="wdb-select" id="wdbCeGrade">
                 <option value="">全部年级</option>
-                ${grades.map(g => option(g.gradeCode, g.gradeName, false)).join('')}
+                ${grades.map(g => option(g.gradeCode, g.gradeName, g.gradeCode === classEvalFilter.gradeCode)).join('')}
               </select>
             </label>
             <label class="wdb-filter">
               <span class="wdb-filter-label">班级</span>
               <select class="wdb-select" id="wdbCeClass">
                 <option value="">全部班级</option>
-                ${classes.map(cn => option(cn, cn, false)).join('')}
+                ${classes.map(cn => option(cn, cn, cn === classEvalFilter.termClassName)).join('')}
               </select>
             </label>
             <button type="button" class="wdb-query-btn" id="wdbCeQueryBtn">查询</button>
@@ -1552,9 +1565,15 @@
   // 1 天 = 8 工时；时长按小时展示
   const leaveToHours = (days) => Math.round((Number(days) || 0) * 8);
 
-  function openTeacherLeaveModal() {
+  function openTeacherLeaveModal(slots) {
     closeListModal();
-    teacherLeaveFilter = { campusId: '', leaveType: '', status: '', keyword: '' };
+    const s = slots || {};
+    teacherLeaveFilter = {
+      campusId: s.campus ?? '',
+      leaveType: s.leaveType ?? '',
+      status: s.status ?? '',
+      keyword: s.teacher ? s.teacher : '',
+    };
 
     const campuses = MOCK_API.getAllCampus().rows;
     const option = (val, label) => `<option value="${escapeHtml(String(val))}">${escapeHtml(label)}</option>`;
@@ -1581,26 +1600,26 @@
               <span class="wdb-filter-label">校部</span>
               <select class="wdb-select" id="wdbTlCampus">
                 <option value="">全部校部</option>
-                ${campuses.map(c => option(c.id, c.campusName)).join('')}
+                ${campuses.map(c => `<option value="${c.id}"${c.id === teacherLeaveFilter.campusId ? ' selected' : ''}>${escapeHtml(c.campusName)}</option>`).join('')}
               </select>
             </label>
             <label class="wdb-filter">
               <span class="wdb-filter-label">请假类型</span>
               <select class="wdb-select" id="wdbTlType">
                 <option value="">全部类型</option>
-                ${Object.entries(LEAVE_TYPE_MAP).map(([k, v]) => option(k, v)).join('')}
+                ${Object.entries(LEAVE_TYPE_MAP).map(([k, v]) => `<option value="${k}"${Number(k) === teacherLeaveFilter.leaveType ? ' selected' : ''}>${escapeHtml(v)}</option>`).join('')}
               </select>
             </label>
             <label class="wdb-filter">
               <span class="wdb-filter-label">审批状态</span>
               <select class="wdb-select" id="wdbTlStatus">
                 <option value="">全部状态</option>
-                ${Object.entries(LEAVE_STATUS_MAP).map(([k, v]) => option(k, v)).join('')}
+                ${Object.entries(LEAVE_STATUS_MAP).map(([k, v]) => `<option value="${k}"${Number(k) === teacherLeaveFilter.status ? ' selected' : ''}>${escapeHtml(v)}</option>`).join('')}
               </select>
             </label>
             <label class="wdb-filter">
               <span class="wdb-filter-label">教师姓名</span>
-              <input type="search" class="wdb-search-input" id="wdbTlKeyword" placeholder="按教师姓名搜索">
+              <input type="search" class="wdb-search-input" id="wdbTlKeyword" placeholder="按教师姓名搜索" value="${escapeHtml(teacherLeaveFilter.keyword || '')}">
             </label>
             <button type="button" class="wdb-query-btn" id="wdbTlQueryBtn">查询</button>
             <button type="button" class="wdb-search-reset" id="wdbTlResetBtn">重置</button>
@@ -2149,7 +2168,7 @@
   // 欢迎页 4 推荐问题
   const WELCOME_QUESTIONS = [
     '当前是第几周？',
-    '本学期张老师共有多少天请假？',
+    '各班级评比得分排名如何？',
     '当前报名人数最多的社团课有哪些？',
     '本周一年级各班评比情况如何？',
   ];
@@ -2269,8 +2288,11 @@
         state: 'unrecognized',
       };
     }
+    // 意图 → 对应查看明细抽屉
     const detailMap = { 'course-club': 'club', 'course-team': 'team', 'leave': 'leave', 'studentEval': 'studentEval', 'classEval': 'classEval' };
     ans.detail = detailMap[intent] || null;
+    // 将当前槽位存入 ans，供「查看明细」时作为默认筛选条件带入
+    ans.slots = e;
     if (ans.card) {
       const titleMap = { 'course-club': '社团课 · 数据明细', 'course-team': '校队课 · 数据明细', 'leave': '教师请假 · 数据明细', 'studentEval': '学生评价 · 数据明细', 'classEval': '班级评价 · 数据明细', 'teacherInfo': '教师信息 · 数据明细', 'gradeInfo': '年级信息 · 数据明细', 'periodInfo': '节次信息 · 数据明细', 'subjectInfo': '科目信息 · 数据明细', 'classInfo': '班级信息 · 数据明细', 'classStudent': '班级学生 · 数据明细' };
       ans.card.title = ans.card.title || titleMap[intent] || '可问的问题';
@@ -2367,9 +2389,9 @@
       </tr>`).join('');
     return `<div class="wdb-chat-card">${head}<table class="wdb-chat-card-table">${thead}<tbody>${rows}</tbody></table></div>`;
   }
-  function renderDetailBtn(detail) {
+  function renderDetailBtn(detail, msgIndex) {
     if (!detail) return '';
-    return `<button type="button" class="wdb-chat-detail-btn" data-detail="${escapeHtml(detail)}">打开查看明细 →</button>`;
+    return `<button type="button" class="wdb-chat-detail-btn" data-detail="${escapeHtml(detail)}" data-msg-idx="${msgIndex}">打开查看明细 →</button>`;
   }
   // ---- 结构化 bot 消息渲染 ----
   function metaBlock(m) {
@@ -2446,7 +2468,7 @@
       ${m.conclusion ? `<div class="wdb-ans-conclusion">${escapeHtml(m.conclusion)}</div>` : ''}
       ${m.chart ? `<div id="${chartId}" class="wdb-ans-chart"></div>` : ''}
       ${renderChatCard(m.card)}
-      ${renderDetailBtn(m.detail)}
+      ${renderDetailBtn(m.detail, i)}
       ${metaBlock(m)}
       ${followupsBlock(m)}
       ${actionsBlock(i)}
@@ -2515,7 +2537,12 @@
     if (!box) return;
     box.querySelectorAll('.wdb-ans-followup').forEach(b => b.addEventListener('click', () => sendQuestion(b.textContent)));
     box.querySelectorAll('.wdb-rec-row').forEach(b => b.addEventListener('click', () => sendQuestion(b.textContent.trim())));
-    box.querySelectorAll('.wdb-chat-detail-btn').forEach(b => b.addEventListener('click', () => openDetailFromChat(b.dataset.detail)));
+    box.querySelectorAll('.wdb-chat-detail-btn').forEach(b => b.addEventListener('click', () => {
+      const detail = b.dataset.detail;
+      const msgIdx = Number(b.dataset.msgIdx);
+      const slots = chatCurrent.messages[msgIdx]?.slots || {};
+      openDetailFromChat(detail, slots);
+    }));
     box.querySelectorAll('.wdb-candidate').forEach(b => b.addEventListener('click', () => resolveDisambiguate(Number(b.dataset.cand))));
     box.querySelectorAll('.wdb-ans-act[data-act]').forEach(b => {
       b.addEventListener('click', () => {
@@ -2659,12 +2686,13 @@
     ta.style.height = Math.max(38, Math.min(ta.scrollHeight, 120)) + 'px';
   }
 
-  function openDetailFromChat(detail) {
+  function openDetailFromChat(detail, slots) {
+    slots = slots || {};
     if (detail === 'club') openListModal('club', lastClubResp);
     else if (detail === 'team') openListModal('team', lastTeamResp);
-    else if (detail === 'studentEval') openStudentEvalModal();
-    else if (detail === 'classEval') openClassEvalModal();
-    else if (detail === 'leave') openTeacherLeaveModal();
+    else if (detail === 'studentEval') openStudentEvalModal(slots);
+    else if (detail === 'classEval') openClassEvalModal(slots);
+    else if (detail === 'leave') openTeacherLeaveModal(slots);
   }
   function newConversation() {
     if (chatCurrent.messages.length) { chatCurrent.createdAt = chatCurrent.createdAt || Date.now(); chatConversations.push(chatCurrent); }
