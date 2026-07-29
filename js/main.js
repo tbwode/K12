@@ -89,7 +89,6 @@ const APP_ROUTES = {
   'top.ai':        { parent: null, title: '通用工作台', openType: 'iframe', url: 'https://ai-edu.huayuntiantu.com/home/home', fallbackType: 'external' },
   'top.knowledge': { parent: null, title: '学校知识库', openType: 'iframe', url: 'https://ai-edu.huayuntiantu.com/cloud/list', fallbackType: 'external' },
   'top.admin':     { parent: null, title: '管理后台',   openType: 'iframe', url: 'https://ai-edu.huayuntiantu.com/tenant/config', fallbackType: 'external' },
-  'top.wecom': { parent: null, title: '企微OA管理系统', openType: 'external', url: 'https://work.weixin.qq.com' },
 };
 
 // ========== 二级菜单图标映射 ==========
