@@ -97,20 +97,42 @@
   // --- 学生评价 StudentTermEvaluationItemValueVO（termId=101） ---
   // indexTypeCode=评价大类，indexCode/indexName=评价项，indexValue=分值(字符串)
   // --- 学生评价 StudentTermEvaluationItemValueVO（termId=101） ---
-  // 真实接口 VO 仅 9 字段；学科/学生姓名/学号/性别/年级/班级名/校部 为前端关联扩展字段。
-  // 数据模型：每个学生在每个科目下对「每种评价类型」都有评价记录；
-  //   每科 = 若干评价项 + 一条「总评」行 → 矩阵表头按学科分组（colspan），子列为 评价项 + 总评。
-  const STUDENT_EVAL_SUBJECTS = ['语文', '数学', '英语', '科学', '道德与法治', '体育', '音乐', '美术', '书法', '心理', '劳动'];
-  const STUDENT_EVAL_TYPES = [
-    { code: 'study',   name: '学习习惯' },
-    { code: 'ability', name: '学科能力' },
-    { code: 'attitude',name: '学习态度' },
-  ];
-  // 每 (评价类型, 学科) 的评价项；空数组 = 无评价项（仅总评）
-  const TYPE_SUBJECT_ITEMS = {
-    study:    { 语文: ['书写能力'], 数学: ['计算能力'], 英语: ['口语表达'], 科学: ['动手实践'], '道德与法治': ['认知理解'], 体育: ['运动技能'], 音乐: ['演唱表现'], 美术: ['创意表现'], 书法: ['笔法结构'], 心理: [], 劳动: ['实践操作'] },
-    ability:  { 语文: ['阅读理解', '写作'], 数学: ['计算', '应用题'], 英语: ['听力', '口语'], 科学: ['实验操作'], '道德与法治': [], 体育: [], 音乐: ['乐理'], 美术: [], 书法: [], 心理: [], 劳动: [] },
-    attitude: { 语文: [], 数学: [], 英语: [], 科学: [], '道德与法治': [], 体育: [], 音乐: [], 美术: [], 书法: [], 心理: [], 劳动: [] },
+  // 真实接口 VO 仅 9 字段；一级评分项/学生姓名/学号/性别/年级/班级名/校部 为前端关联扩展字段。
+  // 评价项两级结构：一级评分项（语文/数学/…）→ 二级评价项（期末/书写能力/总评/…）
+  // 部分一级评分项无二级（如体育/音乐/班主任寄语），仅直接评分
+  // 每个一级评分项的二级评价项；空数组 = 仅有一级评分项（无二级）
+  const EVAL_ITEMS_MAP = {
+    '语文': ['期末', '书写能力', '总评'],
+    '数学': ['期末', '计算能力', '总评'],
+    '英语': ['期末', '口语表达', '总评'],
+    '科学': ['期末', '动手实践', '总评'],
+    '道德与法治': ['期末', '总评'],
+    '体育': [],
+    '音乐': [],
+    '美术': [],
+    '信息技术': [],
+    '书法': [],
+    '综合': [],
+    '心理': [],
+    '劳动': [],
+    '文明礼仪': ['言谈举止', '仪容仪表'],
+    '学习态度': ['作业质量'],
+    '卫生习惯': ['卫生值日', '日常保洁'],
+    '社会交往': ['活动参与', '沟通合作'],
+    '班主任寄语': [],
+    '荣誉记录': [],
+    '家长评价': [],
+    '自我评价': [],
+  };
+  const STUDENT_EVAL_SUBJECTS = Object.keys(EVAL_ITEMS_MAP);
+  // 各年级评价项不一致（每个年级仅有部分一级评分项）
+  const GRADE_EVAL_SUBJECTS = {
+    'G1': ['语文', '数学', '英语', '体育', '音乐', '美术', '文明礼仪', '学习态度'],
+    'G2': ['语文', '数学', '英语', '科学', '体育', '音乐', '卫生习惯'],
+    'G3': ['语文', '数学', '英语', '科学', '信息技术', '美术', '社会交往'],
+    'G4': ['语文', '数学', '英语', '科学', '书法', '综合', '班主任寄语'],
+    'G5': ['语文', '数学', '英语', '科学', '心理', '劳动', '荣誉记录'],
+    'G6': ['语文', '数学', '英语', '科学', '道德与法治', '自我评价', '家长评价'],
   };
   const STUDENT_EVAL_CLASSES = [
     { termClassId: 1, campusId: 1, gradeCode: 'G1', gradeName: '一年级', termClassName: '一(1)班' },
@@ -139,24 +161,40 @@
         const sno = `${gradeNum}${String(cls.termClassId).padStart(2, '0')}${String(s + 1).padStart(2, '0')}`;
         const sex = (s % 2 === 0) ? 1 : 2;
         const campus = DATASET_CAMPUS.find(c => c.id === cls.campusId);
-        // 每学生对「所有科目 × 所有评价类型」产生评价记录
-        STUDENT_EVAL_SUBJECTS.forEach((subjectName, si) => {
-          STUDENT_EVAL_TYPES.forEach((type, ti) => {
-            const items = (TYPE_SUBJECT_ITEMS[type.code] && TYPE_SUBJECT_ITEMS[type.code][subjectName]) || [];
-            const pushRow = (indexName, score) => {
+        // 按年级获取该年级的评价项（各年级评价项不一致）
+        const gradeSubjects = GRADE_EVAL_SUBJECTS[cls.gradeCode] || STUDENT_EVAL_SUBJECTS;
+        gradeSubjects.forEach((subjectName, si) => {
+          const items = EVAL_ITEMS_MAP[subjectName] || [];
+          if (items.length === 0) {
+            // 仅有一级评分项，无二级：indexName 存一级评分项名
+            rid += 1;
+            const score = 74 + ((ci * 3 + s + si * 5) % 25);
+            const fullItemName = subjectName;
+            rows.push({
+              termId: 101, indexTypeCode: subjectName, indexCode: 'EVAL' + (si + 1),
+              classId: cls.termClassId, studentId: sid, indexValue: String(score),
+              indexName: fullItemName, displayName: fullItemName, relation: '',
+              id: rid, campusId: cls.campusId, campusName: campus ? campus.campusName : '',
+              termName: '2025-2026学年第二学期', gradeCode: cls.gradeCode, gradeName: cls.gradeName,
+              termClassName: cls.termClassName, studentName, sno, sex,
+              subjectName, indexTypeName: subjectName,
+            });
+          } else {
+            // 有二级评价项：indexName 存 "一级评分项-二级评分项"
+            items.forEach((itemName, ii) => {
               rid += 1;
+              const score = 74 + ((ci * 3 + s + si * 5 + ii * 4) % 25);
+              const fullItemName = subjectName + '-' + itemName;
               rows.push({
-                // —— 真实接口 VO 字段 ——
                 termId: 101,
-                indexTypeCode: type.code,
-                indexCode: type.code.toUpperCase() + (si + 1) + (ti + 1),
+                indexTypeCode: subjectName,
+                indexCode: 'EVAL' + (si + 1) + (ii + 1),
                 classId: cls.termClassId,
                 studentId: sid,
-                indexValue: String(score),        // 评分（百分制字符串）
-                indexName: indexName || '',       // 评价项；空 → 无评价项
-                displayName: indexName || subjectName,
+                indexValue: String(score),
+                indexName: fullItemName,
+                displayName: fullItemName,
                 relation: '',
-                // —— 前端关联扩展字段（接口 VO 未提供） ——
                 id: rid,
                 campusId: cls.campusId,
                 campusName: campus ? campus.campusName : '',
@@ -168,25 +206,10 @@
                 sno,
                 sex,
                 subjectName,
-                indexTypeName: type.name,
+                indexTypeName: subjectName,
               });
-            };
-            if (items.length === 0) {
-              // 无评价项：仅总评
-              const score = 76 + ((ci * 3 + s + si * 7 + ti * 3) % 22);
-              pushRow('总评', score);
-            } else {
-              // 有评价项：每个评价项一行 + 一条总评
-              let sum = 0;
-              items.forEach((itemName, ii) => {
-                const score = 74 + ((ci * 3 + s + si * 5 + ti * 4 + ii * 3) % 25);
-                sum += score;
-                pushRow(itemName, score);
-              });
-              // 总评 = 各评价项均分（四舍五入）
-              pushRow('总评', Math.round(sum / items.length));
-            }
-          });
+            });
+          }
         });
       }
     });
@@ -788,7 +811,6 @@
     return rows.filter(r =>
       (f.campusId === '' || r.campusId === f.campusId) &&
       (f.termId === null || f.termId === '' || r.termId === f.termId) &&
-      (f.indexTypeCode === '' || r.indexTypeCode === f.indexTypeCode) &&
       (f.gradeCode === '' || r.gradeCode === f.gradeCode) &&
       (f.termClassName === '' || r.termClassName === f.termClassName) &&
       (kw === '' || (r.studentName || '').includes(kw) || (r.sno || '').includes(kw))
@@ -803,7 +825,6 @@
     studentEvalFilter = {
       campusId: s.campus ?? '',
       termId: currentTermId,
-      indexTypeCode: s.indexTypeCode ?? STUDENT_EVAL_TYPES[0].code,
       gradeCode: s.grade ?? STUDENT_EVAL_CLASSES[0].gradeCode,
       termClassName: s.className ?? '',
       keyword: s.student ? s.student : '',
@@ -845,13 +866,6 @@
               <select class="wdb-select" id="wdbSeTerm">
                 <option value="">全部学期</option>
                 ${terms.map(t => option(t.id, t.termName + (t.termStatus === 1 ? '（当前）' : ''), t.id === studentEvalFilter.termId)).join('')}
-              </select>
-            </label>
-            <label class="wdb-filter">
-              <span class="wdb-filter-label">评价类型</span>
-              <select class="wdb-select" id="wdbSeType">
-                <option value="">全部类型</option>
-                ${STUDENT_EVAL_TYPES.map(t => option(t.code, t.name, t.code === studentEvalFilter.indexTypeCode)).join('')}
               </select>
             </label>
             <label class="wdb-filter">
@@ -902,13 +916,11 @@
     const readAndRefresh = () => {
       const cv = document.getElementById('wdbSeCampus').value;
       const tv = document.getElementById('wdbSeTerm').value;
-      const yv = document.getElementById('wdbSeType').value;
       const gv = document.getElementById('wdbSeGrade').value;
       const clv = document.getElementById('wdbSeClass').value;
       studentEvalFilter = {
         campusId: cv === '' ? '' : Number(cv),
         termId: tv === '' ? '' : Number(tv),
-        indexTypeCode: yv,
         gradeCode: gv,
         termClassName: clv,
         keyword: document.getElementById('wdbSeKeyword').value,
@@ -923,11 +935,10 @@
     document.getElementById('wdbSeResetBtn').addEventListener('click', () => {
       document.getElementById('wdbSeCampus').value = '';
       document.getElementById('wdbSeTerm').value = String(currentTermId);
-      document.getElementById('wdbSeType').value = STUDENT_EVAL_TYPES[0].code;
       document.getElementById('wdbSeGrade').value = STUDENT_EVAL_CLASSES[0].gradeCode;
       document.getElementById('wdbSeClass').value = '';
       document.getElementById('wdbSeKeyword').value = '';
-      studentEvalFilter = { campusId: '', termId: currentTermId, indexTypeCode: STUDENT_EVAL_TYPES[0].code, gradeCode: STUDENT_EVAL_CLASSES[0].gradeCode, termClassName: '', keyword: '' };
+      studentEvalFilter = { campusId: '', termId: currentTermId, gradeCode: STUDENT_EVAL_CLASSES[0].gradeCode, termClassName: '', keyword: '' };
       refresh();
     });
 
@@ -953,7 +964,7 @@
     const coverage = MOCK_STUDENT_EVAL_COVERAGE[state.campusId] ?? MOCK_STUDENT_EVAL_COVERAGE[''];
     const evaluated = Math.round(studentTotal * coverage / 100);
     const itemSet = new Set();
-    rows.forEach(r => { if (r.indexName && r.indexName !== '总评') itemSet.add(r.indexName); });
+    rows.forEach(r => { if (r.indexName) itemSet.add(r.indexName); });
     const kpis = [
       { label: '已评价人数', value: evaluated.toLocaleString(), sub: `应评价 ${studentTotal.toLocaleString()} 人` },
       { label: '评价覆盖率', value: coverage.toFixed(1) + '%', sub: `已评价 ${evaluated.toLocaleString()} / ${studentTotal.toLocaleString()}` },
@@ -974,11 +985,11 @@
     if (!stackDom) return;
     if (!charts.studentStack) charts.studentStack = echarts.init(stackDom);
     // 先确定有数据的学科
-    const stackSubjects = STUDENT_EVAL_SUBJECTS.filter(sub => rows.some(r => r.subjectName === sub && r.indexName !== '总评'));
+    const stackSubjects = STUDENT_EVAL_SUBJECTS.filter(sub => rows.some(r => r.subjectName === sub));
     // 按学生 × 学科聚合均分
     const byStudentSubject = new Map();
     rows.forEach(r => {
-      if (r.indexName === '总评') return;
+      if (false) return;
       const v = parseFloat(r.indexValue);
       if (Number.isNaN(v) || !r.studentName) return;
       const key = r.studentName;
@@ -1052,34 +1063,33 @@
     }, true);
   }
 
-  // 学生评价「查看全部」矩阵表渲染（参考附件样式：学科分组两级表头）
-  //   表头行1：班级 | 学号 | 学生 | 性别 | 学科A(colspan) | 学科B(colspan) | ...
-  //   表头行2：(信息列 rowspan2) | 评价项1 | 评价项2 | 总评 | 评价项1 | 总评 | ...
-  //   表体：每生一行，各 (学科,评价项/总评) 单元格为评分值
+  // 学生评价「查看全部」矩阵表渲染（一级评分项分组两级表头）
+  //   indexName 存储格式：一级评分项-二级评分项 或 一级评分项
+  //   表头行1：班级 | 学号 | 学生 | 性别 | 一级评分项A(colspan) | 仅一级评分项(rowspan2) | ...
+  //   表头行2：(信息列 rowspan2) | 二级评分项1 | 二级评分项2 | ...
+  //   表体：每生一行，各评价项单元格为评分值
   function buildScoreColumns(rows) {
-    const subjSet = new Set(rows.map(r => r.subjectName));
-    const subjects = STUDENT_EVAL_SUBJECTS.filter(s => subjSet.has(s));
+    // 从 indexName 解析一级评分项和二级评分项
+    const seen = new Set();
     const cols = [];
-    subjects.forEach(subj => {
-      const items = [];
-      const seen = new Set();
-      rows.filter(r => r.subjectName === subj).forEach(r => {
-        if (r.indexName && !seen.has(r.indexName)) { seen.add(r.indexName); items.push(r.indexName); }
-      });
-      // 评价项在前，「总评」置末
-      let ordered = items.filter(x => x !== '总评');
-      if (items.includes('总评')) ordered.push('总评');
-      if (ordered.length === 0) ordered.push('总评');
-      ordered.forEach(it => cols.push({ subject: subj, item: it }));
+    STUDENT_EVAL_SUBJECTS.forEach(subj => {
+      const items = EVAL_ITEMS_MAP[subj] || [];
+      if (items.length === 0) {
+        cols.push({ subject: subj, item: '' });
+      } else {
+        items.forEach(it => cols.push({ subject: subj, item: it }));
+      }
     });
-    return cols;
+    // 仅保留数据中实际存在的
+    const subjSet = new Set(rows.map(r => r.subjectName));
+    return cols.filter(c => subjSet.has(c.subject));
   }
 
   function renderStudentEvalMatrix(headEl, bodyEl, rows) {
     if (!headEl || !bodyEl) return { studentCount: 0, colCount: 0 };
     const cols = buildScoreColumns(rows);
 
-    // 按学科分组（供表头 colspan）
+    // 按一级评分项分组（供表头 colspan）
     const groups = [];
     let i = 0;
     while (i < cols.length) {
@@ -1097,7 +1107,8 @@
         map.set(r.studentId, { info: r, scores: {} });
         students.push(map.get(r.studentId));
       }
-      map.get(r.studentId).scores[r.subjectName + '|' + (r.indexName || '')] = r.indexValue;
+      // indexName 存储格式：一级评分项-二级评分项 或 一级评分项
+      map.get(r.studentId).scores[r.indexName] = r.indexValue;
     });
 
     // 表头
@@ -1105,9 +1116,14 @@
     let h1 = infoTh('班级') + infoTh('学号') + infoTh('学生') + infoTh('性别');
     let h2 = '';
     groups.forEach(g => {
-      h1 += `<th colspan="${g.items.length}" class="wdb-th-subject">${escapeHtml(g.subject)}</th>`;
-      // 评价项与「总评」统一为评价项样式（颜色保持一致）
-      h2 += g.items.map(it => `<th class="wdb-th-item">${escapeHtml(it)}</th>`).join('');
+      if (g.items.length === 1 && g.items[0] === '') {
+        // 仅一级评分项，无二级：rowspan=2
+        h1 += `<th rowspan="2" class="wdb-th-subject">${escapeHtml(g.subject)}</th>`;
+      } else {
+        // 有二级评价项：colspan 分组
+        h1 += `<th colspan="${g.items.length}" class="wdb-th-subject">${escapeHtml(g.subject)}</th>`;
+        h2 += g.items.map(it => `<th class="wdb-th-item">${escapeHtml(it)}</th>`).join('');
+      }
     });
     headEl.innerHTML = `<tr>${h1}</tr><tr>${h2}</tr>`;
 
@@ -1116,9 +1132,10 @@
     bodyEl.innerHTML = students.length
       ? students.map(s => {
           const info = s.info;
-          // 评价项与「总评」统一颜色（均为 wdb-col-score）
+          // 查找评分：indexName 格式为 一级评分项-二级评分项 或 一级评分项
           const cells = cols.map(c => {
-            const v = s.scores[c.subject + '|' + c.item];
+            const key = c.item ? c.subject + '-' + c.item : c.subject;
+            const v = s.scores[key];
             const score = v != null ? Math.round(parseFloat(v)) : null;
             return `<td class="wdb-col-score">${score != null ? score : '<span class="wdb-col-muted">—</span>'}</td>`;
           }).join('');
@@ -1732,8 +1749,19 @@
     for (const n of teacherSet) { if (n && q.includes(n)) { e.teacher = n; break; } }
     // 学生
     for (const n of STUDENT_NAME_SET) { if (n && q.includes(n)) { e.student = n; break; } }
-    // 学科
+    // 一级评分项
     for (const s of STUDENT_EVAL_SUBJECTS) { if (q.includes(s)) { e.subject = s; break; } }
+    // 评价项（一级评分项-二级评分项 或 一级评分项）
+    const evalItemSet = new Set();
+    STUDENT_EVAL_SUBJECTS.forEach(subj => {
+      const items = EVAL_ITEMS_MAP[subj] || [];
+      if (items.length === 0) {
+        evalItemSet.add(subj);
+      } else {
+        items.forEach(it => evalItemSet.add(subj + '-' + it));
+      }
+    });
+    for (const item of evalItemSet) { if (q.includes(item)) { e.stuEvalItem = item; break; } }
     // 课程名称（社团课/校队课）
     for (const n of COURSE_NAME_SET) { if (n && q.includes(n)) { e.courseName = n; break; } }
     // 年级
@@ -1771,7 +1799,7 @@
     if (/上课时间|上课地点|课程时间|课程地点/.test(q) && e.courseName) return 'course-club';
     if (/假|调休|审批/.test(q)) return 'leave';
     if (e.evalItem || /班级评比|班级评价|班级.*得分|班级.*排名|评比/.test(q)) return 'classEval';
-    if (e.subject || e.student || /学生评价|评价覆盖率|覆盖率|学科.*平均|平均.*学科|哪个学科/.test(q)) return 'studentEval';
+    if (e.subject || e.student || /学生评价|评价覆盖率|覆盖率|学科.*平均|平均.*学科|哪个学科|评分项|评价平均分/.test(q)) return 'studentEval';
     // 新增意图
     if (/教师信息|老师是谁|工号|登录名|教师资料/.test(q)) return 'teacherInfo';
     if (/有哪些年级|年级列表|学段|几个年级/.test(q)) return 'gradeInfo';
@@ -1905,30 +1933,40 @@
   }
 
   // ---- handler: 学生评价 ----
-  // ---- handler: 学生评价 ----
-  // 明细列（与查看明细抽屉一致）：班级/学号/姓名/性别/学科/评价项/评分
-  const STUEVAL_RECORD_COLS = ['班级', '学号', '姓名', '性别', '学科', '评价项', '评分'];
+  // 明细列：班级/学号/姓名/性别/评价项（一级评分项-二级评分项 或 一级评分项）/评分
+  const STUEVAL_RECORD_COLS = ['班级', '学号', '姓名', '性别', '评价项', '评分'];
   const stuevalRecordRow = r => [
     r.termClassName || '—', r.sno || '—', r.studentName || '—', SEX_MAP[r.sex] || '—',
-    r.subjectName || '—', r.indexName || '—', Math.round(parseFloat(r.indexValue)),
+    r.indexName || '—', Math.round(parseFloat(r.indexValue)),
   ];
   function handleStudentEval(q, e) {
     const resp = MOCK_API.getStudentEvaluationList(state.campusId, state.termId);
     let rows = resp.rows || [];
-    // 子意图：评价覆盖率
+    // 子意图：评价覆盖率（全局指标，不需要年级）
     if (/覆盖率/.test(q)) {
       const total = MOCK_API.getStudentTotal(state.campusId, state.termId).total;
       const cov = MOCK_STUDENT_EVAL_COVERAGE[state.campusId] ?? MOCK_STUDENT_EVAL_COVERAGE[''];
       const evaluated = Math.round(total * cov / 100);
       return { text: `评价覆盖率 ${cov.toFixed(1)}%（已评价 ${evaluated.toLocaleString()} / 应评价 ${total.toLocaleString()} 人）。` };
     }
-    // 子意图：哪个学科评价平均分最高/最低
+    // 年级为可选槽位：未指定年级时跨所有年级统计（各年级评价项不一致，仅聚合存在该评价项的年级）
+    if (e.grade) {
+      rows = rows.filter(r => r.gradeCode === e.grade);
+    }
+    const evalScope = e.grade ? (e.gradeName || e.grade) : '全部年级';
+    // 子意图：某评价项（一级评分项-二级评分项 或 一级评分项）平均分
+    if (e.stuEvalItem) {
+      const sr = rows.filter(r => r.indexName === e.stuEvalItem);
+      if (!sr.length) return { text: `未找到评价项「${e.stuEvalItem}」的评价数据。` };
+      const avg = sr.reduce((s, r) => s + parseFloat(r.indexValue), 0) / sr.length;
+      return { text: `评价项「${e.stuEvalItem}」平均分 ${avg.toFixed(1)} 分（${evalScope}，基于 ${sr.length} 条评价）：`, card: { type: 'records', columns: STUEVAL_RECORD_COLS, rows: sr.slice(0, 8).map(stuevalRecordRow) } };
+    }
+    // 子意图：哪个评分项评价平均分最高/最低
     const wantHighest = /最高|最好|最高分/.test(q);
     const wantLowest = /最低|最差|最低分/.test(q);
-    if ((wantHighest || wantLowest) && !e.student && !e.className && !e.grade) {
+    if ((wantHighest || wantLowest) && !e.student && !e.className && !e.subject && !e.evalItem && !e.stuEvalItem) {
       const bySub = new Map();
       rows.forEach(r => {
-        if (r.indexName === '总评') return;
         const v = parseFloat(r.indexValue);
         if (Number.isNaN(v) || !r.subjectName) return;
         if (!bySub.has(r.subjectName)) bySub.set(r.subjectName, { sum: 0, n: 0 });
@@ -1938,40 +1976,37 @@
       if (!bySub.size) return { text: '未找到学生评价数据。' };
       const arr = Array.from(bySub.entries()).map(([name, o]) => ({ name, avg: Math.round((o.sum / o.n) * 10) / 10 })).sort((a, b) => b.avg - a.avg);
       if (wantHighest) {
-        return { text: `评价平均分最高的学科：${arr[0].name}（${arr[0].avg} 分）`, card: { type: 'records', columns: ['学科', '评价平均分'], rows: arr.slice(0, 5).map(x => [x.name, x.avg + ' 分']) } };
+        return { text: `评价平均分最高的评分项（${evalScope}）：${arr[0].name}（${arr[0].avg} 分）`, card: { type: 'records', columns: ['评分项', '评价平均分'], rows: arr.slice(0, 5).map(x => [x.name, x.avg + ' 分']) } };
       }
       const last = arr[arr.length - 1];
-      return { text: `评价平均分最低的学科：${last.name}（${last.avg} 分）`, card: { type: 'records', columns: ['学科', '评价平均分'], rows: arr.slice(-5).reverse().map(x => [x.name, x.avg + ' 分']) } };
+      return { text: `评价平均分最低的评分项（${evalScope}）：${last.name}（${last.avg} 分）`, card: { type: 'records', columns: ['评分项', '评价平均分'], rows: arr.slice(-5).reverse().map(x => [x.name, x.avg + ' 分']) } };
     }
     // 子意图：某学生评价
     if (e.student) {
       const sr = rows.filter(r => r.studentName === e.student);
       if (!sr.length) return { text: `未找到${escapeHtml(e.student)}的评价记录。` };
-      const evalRows = sr.filter(r => r.indexName !== '总评');
-      const avg = evalRows.length ? evalRows.reduce((s, r) => s + parseFloat(r.indexValue), 0) / evalRows.length : 0;
-      return { text: `${escapeHtml(e.student)}共 ${sr.length} 条评价，平均分 ${avg.toFixed(1)} 分：`, card: { type: 'records', columns: STUEVAL_RECORD_COLS, rows: sr.slice(0, 8).map(stuevalRecordRow) } };
+      const avg = sr.length ? sr.reduce((s, r) => s + parseFloat(r.indexValue), 0) / sr.length : 0;
+      return { text: `${escapeHtml(e.student)}共 ${sr.length} 条评价，平均分 ${avg.toFixed(1)} 分（${evalScope}）：`, card: { type: 'records', columns: STUEVAL_RECORD_COLS, rows: sr.slice(0, 8).map(stuevalRecordRow) } };
     }
-    // 子意图：某学科评价平均分
+    // 子意图：某评分项评价平均分
     if (e.subject) {
-      const sr = rows.filter(r => r.subjectName === e.subject && r.indexName !== '总评');
-      if (!sr.length) return { text: `未找到${e.subject}学科的评价数据。` };
+      const sr = rows.filter(r => r.subjectName === e.subject);
+      if (!sr.length) return { text: `未找到${e.subject}的评价数据。` };
       const avg = sr.reduce((s, r) => s + parseFloat(r.indexValue), 0) / sr.length;
-      return { text: `${e.subject}学科评价平均分 ${avg.toFixed(1)} 分（基于 ${sr.length} 条评价）：`, card: { type: 'records', columns: STUEVAL_RECORD_COLS, rows: sr.slice(0, 8).map(stuevalRecordRow) } };
+      return { text: `${e.subject}评价平均分 ${avg.toFixed(1)} 分（${evalScope}，基于 ${sr.length} 条评价）：`, card: { type: 'records', columns: STUEVAL_RECORD_COLS, rows: sr.slice(0, 8).map(stuevalRecordRow) } };
     }
     // 子意图：某年级/班级评价
     if (e.className || e.grade) {
       const sr = rows.filter(r => e.className ? r.termClassName === e.className : r.gradeCode === e.grade);
       if (!sr.length) return { text: '未找到相关学生评价数据。' };
       const scope = e.className || e.gradeName;
-      const evalRows = sr.filter(r => r.indexName !== '总评');
-      const avg = evalRows.length ? evalRows.reduce((s, r) => s + parseFloat(r.indexValue), 0) / evalRows.length : 0;
+      const avg = sr.length ? sr.reduce((s, r) => s + parseFloat(r.indexValue), 0) / sr.length : 0;
       return { text: `${scope}学生评价共 ${sr.length} 条，平均分 ${avg.toFixed(1)} 分：`, card: { type: 'records', columns: STUEVAL_RECORD_COLS, rows: sr.slice(0, 8).map(stuevalRecordRow) } };
     }
-    // 子意图：概览（兜底）
-    return { text: `当前范围学生评价共 ${rows.length} 条。可问「数学评价平均分」「张明的评价」「评价覆盖率」「哪个学科评价平均分最高」等。` };
+    // 子意图：概览（兜底，跨全部年级）
+    return { text: `${evalScope}学生评价共 ${rows.length} 条。可问「语文评价平均分」「语文-期末的评价平均分」「张明的评价」「评价覆盖率」「哪个评分项评价平均分最高」等。` };
   }
 
-  // ---- handler: 班级评价 ----
   // ---- handler: 班级评价 ----
   // 明细列（与查看明细抽屉一致）：校部/学期/周次/评比项/班级/评分/记录日期
   const CLASSEVAL_RECORD_COLS = ['校部', '学期', '周次', '评比项', '班级', '评分', '记录日期'];
@@ -2181,13 +2216,13 @@
       'course-club': ['哪些社团课还没报满？', '校队课报名情况如何？', ans.card?.rows?.[0]?.[0] ? `${ans.card.rows[0][0]}的上课时间是什么？` : '社团课报名率排行？', '哪些社团课人数最少？'],
       'course-team': ['哪些校队课还没报满？', '社团课报名情况如何？', '校队课报名率排行？', '校队课有哪些年级的课？'],
       'leave': [ans.conclusion?.includes('张老师') ? '张老师开了哪些课？' : '请假最多的老师是谁？', '有哪些待审批的请假？', '病假有多少人次？', '调休有多少人次？', '第8周有多少请假？'],
-      'studentEval': [ans.conclusion?.includes('数学') ? '语文学科评价平均分是多少？' : '数学学科评价平均分是多少？', '评价覆盖率是多少？', '哪个学科评价平均分最高？', '哪个学科评价平均分最低？', '张明的评价情况？'],
+      'studentEval': [(() => { const c = ans.conclusion || ''; const pick = STUDENT_EVAL_SUBJECTS.find(s => !c.includes(s)) || STUDENT_EVAL_SUBJECTS[0]; return `${pick}的评价平均分是多少？`; })(), '评价覆盖率是多少？', '哪个评分项评价平均分最高？', '哪个评分项评价平均分最低？', '张明的评价情况？'],
       'classEval': [ans.conclusion?.includes('最高') ? '哪个班级评比得分最低？' : '哪个班级评比得分最高？', '卫生常规得分排名如何？', '一年级各班评比情况如何？', '课堂纪律得分排名如何？'],
       'baseData': ['本学期什么时候结束？', '小学部有多少学生？', '当前是第几周？', '中学部有多少学生？', '共有几个校部？'],
       'teacherInfo': [(() => { const m = ans.conclusion?.match(/^(.+?)：/); return m ? `${m[1]}请了几天假？` : '请假最多的老师是谁？'; })(), (() => { const m = ans.conclusion?.match(/^(.+?)：/); return m ? `${m[1]}开了哪些课？` : '哪些社团课还没报满？'; })(), '有哪些待审批的请假？'],
       'gradeInfo': ['一年级有几个班？', '三年级的学生评价如何？', '六年级的评比情况？', '有哪些科目？'],
       'periodInfo': ['第一节课几点开始？', '下午有几节课？', '上午有几节课？', '第三节课几点结束？'],
-      'subjectInfo': ['数学学科评价平均分是多少？', '语文学科的评价情况？', '英语学科评价平均分？', '有哪些年级？'],
+      'subjectInfo': ['数学的评价平均分是多少？', '语文的评价情况？', '英语的评价平均分是多少？', '有哪些年级？'],
       'classInfo': ['一(1)班有哪些学生？', '一年级的评比情况如何？', '三年级有哪些班级？', '一(1)班的学生评价？'],
       'classStudent': ['这些学生的评价情况？', '该班的评比得分？', '该班有哪些社团课？', '该班的学生评价平均分？'],
     };
